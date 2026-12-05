@@ -33,13 +33,13 @@ Requires Rust 1.99 and Laravel Rust 0.2.
 cargo add forms-for-rust-laravel
 cargo add media-library-for-rust-laravel
 cargo add approvals-for-rust-laravel    # submission reviews (FORMS_APPROVALS_ENABLED)
-cargo add attributes-for-rust-laravel   # AttributeValue, the stored answers
-cargo add package-toolkit-for-rust-laravel   # async_trait, for your own resolvers and autofills
 ```
 
-The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
-docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
-or `database-sqlite`) completes the build.
+Your app adds the media library provider (and the approvals one when reviews are on) before the
+forms one. `AttributeValue`, `AttributeType`, `ModelRef`, `RefKey`, `async_trait` and the enums'
+`Helpers` are re-exported at the crate root. The crate's `sqlite`, `postgres` and `mysql` features
+are for its standalone builds, tests and docs.rs only: your app's own `laravel-rust` driver feature
+(`database-postgres`, `database-mysql` or `database-sqlite`) completes the build.
 
 Register it next to the media library, which stores the uploads (and the approvals provider when
 reviews are on):

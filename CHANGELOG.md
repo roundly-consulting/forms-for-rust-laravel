@@ -19,3 +19,19 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 - Reviews through the approvals engine, with the submission status following the round.
 - The `forms()` helper, `FormsManager`, the recording `FormsFake`, the `HasForms` host trait,
   resolvers and autofills registered on the provider, events and JSON resources.
+- `AttributeType`, `AttributeValue`, `ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers`
+  are re-exported at the crate root, so hosts don't add the attributes, toolkit or enums crates.
+- CI runs the doctests.
+
+### Changed
+
+- Dates are read by attributes-for-rust-laravel's Carbon-compatible reader (exponent numbers
+  included); the local copy is gone.
+
+### Fixed
+
+- `forms()` returns an error instead of panicking outside a running application.
+- Sender keys count only in their canonical form: `"05"`, `"+5"`, `" 5"` and `"-5"` are refused
+  (`UnsupportedKey`) and match no row in `for_sender`.
+- Date comparisons (`after`, `before`, …) read a JSON number as a Unix timestamp, as Laravel's
+  `Date::parse` does (`1800000000` used to read as unparsable text).
