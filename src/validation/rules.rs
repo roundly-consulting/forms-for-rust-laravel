@@ -37,7 +37,7 @@ const REGEX_SIZE_LIMIT: usize = 1 << 20;
 
 /// A PCRE pattern (`/body/flags`) as a `regex` pattern; `None` when it can't be read, which
 /// fails the rule as PHP's `preg_match` returning `false` does.
-fn pcre(pattern: &str) -> Option<Regex> {
+pub(super) fn pcre(pattern: &str) -> Option<Regex> {
     let trimmed = pattern.trim_start();
     let delimiter = trimmed.chars().next()?;
     if delimiter.is_alphanumeric() || delimiter == '\\' {
@@ -436,6 +436,36 @@ fn bind(value: &Value) -> db::Expr {
     }
 }
 
+/// The left side of an `exists` / `unique` comparison. PostgreSQL types every bound parameter,
+/// so `bigint = text` (an id sent as `"5"`) would raise where PDO's untyped bind lets the engine
+/// convert: there the column is compared as text, with the value bound as its PHP string. A name
+/// that isn't a plain (dotted) identifier is left to the engine as it is.
+fn presence_column(column: &str, postgres: bool) -> db::Expr {
+    let plain = !column.is_empty()
+        && column
+            .split('.')
+            .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
+    if postgres && plain {
+        let quoted: Vec<String> = column.split('.').map(|part| format!("\"{part}\"")).collect();
+        db::expr(db::raw!(db::sqlx::AssertSqlSafe(format!(
+            "cast({} as text)",
+            quoted.join(".")
+        ))))
+    } else {
+        col(column)
+    }
+}
+
+/// The right side of an `exists` / `unique` comparison (see [`presence_column`]).
+fn presence_value(value: &Value, postgres: bool) -> db::Expr {
+    use laravel::db::IntoExpr;
+    if postgres {
+        php::string(value).into_expr()
+    } else {
+        bind(value)
+    }
+}
+
 impl Validator {
     /// The text `getSize` measures with: the trimmed number, the element count, the kilobytes,
     /// or the character count.
@@ -745,19 +775,27 @@ impl Validator {
             None => (None, table),
         };
         let mut query = db::table(table.to_owned());
-        if let Some(connection) = connection {
-            query = query.connection(connection.to_owned());
-        }
+        let driver = match connection {
+            Some(connection) => {
+                query = query.connection(connection.to_owned());
+                db::connection(connection)?.driver()
+            }
+            None => db::default_connection()?.driver(),
+        };
+        let postgres = matches!(driver, db::Driver::Postgres);
         let value = as_value(item);
         let condition: Condition = match &value {
-            Value::Array(_) | Value::Object(_) => {
-                col(column).is_in(php::elements(&value).into_iter().map(bind).collect::<Vec<_>>())
-            }
-            other => col(column).eq(bind(other)),
+            Value::Array(_) | Value::Object(_) => presence_column(column, postgres).is_in(
+                php::elements(&value)
+                    .into_iter()
+                    .map(|element| presence_value(element, postgres))
+                    .collect::<Vec<_>>(),
+            ),
+            other => presence_column(column, postgres).eq(presence_value(other, postgres)),
         };
         query = query.filter(condition);
         if let Some((id_column, id)) = except {
-            query = query.filter(col(id_column).ne(bind(&id)));
+            query = query.filter(presence_column(id_column, postgres).ne(presence_value(&id, postgres)));
         }
         let mut pairs: Vec<(String, String)> = Vec::new();
         for pair in extra.chunks(2) {
@@ -769,7 +807,10 @@ impl Validator {
             query = query.filter(match value.as_str() {
                 "NULL" => col(column).is_null(),
                 "NOT_NULL" => col(column).is_not_null(),
-                text if text.starts_with('!') => col(column).ne(text.chars().skip(1).collect::<String>()),
+                text if text.starts_with('!') => {
+                    presence_column(&column, postgres).ne(text.chars().skip(1).collect::<String>())
+                }
+                text if postgres => presence_column(&column, postgres).eq(text.to_owned()),
                 text => col(column).eq(text.to_owned()),
             });
         }
@@ -1274,14 +1315,20 @@ impl Validator {
                 if is_string_or_numeric(item) {
                     require(parameters, 1, &php::snake(&rule.name))?;
                     let text = text(item).unwrap_or_default();
-                    match pcre(first) {
-                        Some(regex) => regex.is_match(&text) == (rule.name == "Regex"),
-                        None => false,
-                    }
+                    // A pattern the `regex` crate can't run (lookaround, backreferences, or
+                    // one PHP's `preg_match` would warn about) is refused, not failed silently.
+                    let regex = pcre(first).ok_or_else(unsupported)?;
+                    regex.is_match(&text) == (rule.name == "Regex")
                 } else {
                     false
                 }
             }
+            // `validateCurrentPassword`: a guest (no hash given) fails; a guard parameter is the
+            // host's to pick when it hands over the hash.
+            "CurrentPassword" => match (item, &self.current_password) {
+                (Item::Value(Value::String(text)), Some(hash)) => laravel::hash::check(text, hash).await,
+                _ => false,
+            },
             "Required" => required(item),
             "RequiredIf" => {
                 require(parameters, 2, "required_if")?;

@@ -119,11 +119,7 @@ impl Field {
     /// string split on `|`, as Laravel's validator reads one.
     #[must_use]
     pub fn rules(&self) -> Vec<Value> {
-        match self.validations.as_ref() {
-            Some(Value::String(rules)) => rules.split('|').map(|rule| Value::String(rule.to_owned())).collect(),
-            Some(rules) => php::elements(rules).into_iter().cloned().collect(),
-            None => Vec::new(),
-        }
+        rule_list(self.validations.as_ref())
     }
 
     /// Whether `required` is one of its rules.
@@ -209,5 +205,14 @@ impl FieldFactory {
     pub fn of_type(self, field_type: &str) -> Self {
         let field_type = field_type.to_owned();
         self.state(move |field, _| field.r#type(&field_type))
+    }
+}
+
+/// Stored `validations` as a rule list: a `|`-separated string split, a list as it is.
+pub(crate) fn rule_list(validations: Option<&Value>) -> Vec<Value> {
+    match validations {
+        Some(Value::String(rules)) => rules.split('|').map(|rule| Value::String(rule.to_owned())).collect(),
+        Some(rules) => php::elements(rules).into_iter().cloned().collect(),
+        None => Vec::new(),
     }
 }

@@ -6,6 +6,7 @@ mod form_submission;
 mod group;
 mod submission;
 
+pub(crate) use field::rule_list;
 pub use field::{Field, FieldFactory};
 pub use form::{Form, FormFactory};
 pub use form_submission::{FormSubmission, FormSubmissionFactory};

@@ -90,6 +90,31 @@ pub(crate) struct Rule {
     pub(crate) parameters: Vec<String>,
 }
 
+/// Refuses rules the validator can't run as written, when a field is defined: a `regex` /
+/// `not_regex` pattern the `regex` crate can't compile (lookaround, backreferences, possessive or
+/// atomic groups), which would otherwise fail every value.
+///
+/// # Errors
+///
+/// [`FormsError::UnsupportedRule`] naming the rule.
+pub(crate) fn ensure_runnable(validations: Option<&Value>) -> Result<(), FormsError> {
+    for raw in crate::models::rule_list(validations) {
+        let rule = parse(&raw);
+        if matches!(rule.name.as_str(), "Regex" | "NotRegex")
+            && let Some(pattern) = rule.parameters.first()
+            && rules::pcre(pattern).is_none()
+        {
+            return Err(FormsError::UnsupportedRule {
+                rule: match raw {
+                    Value::String(text) => text,
+                    other => other.to_string(),
+                },
+            });
+        }
+    }
+    Ok(())
+}
+
 /// `ValidationRuleParser::parse`, for one stored rule.
 pub(crate) fn parse(raw: &Value) -> Rule {
     let (name, parameters) = match raw {
@@ -205,6 +230,7 @@ pub(crate) async fn passes(rule: &str, value: Option<&Value>, upload: Option<&Up
 pub(crate) struct Validator {
     values: Map<String, Value>,
     uploads: BTreeMap<String, Upload>,
+    current_password: Option<laravel::hash::PasswordHash>,
     rules: IndexMap<String, Vec<Value>>,
     messages: Vec<(String, String)>,
     attributes: HashMap<String, String>,
@@ -226,6 +252,7 @@ impl Validator {
         Self {
             values: input.values().clone(),
             uploads: input.uploads().clone(),
+            current_password: input.current_password().cloned(),
             rules,
             messages,
             attributes,

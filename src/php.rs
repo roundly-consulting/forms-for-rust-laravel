@@ -314,6 +314,14 @@ pub(crate) fn elements(value: &Value) -> Vec<&Value> {
     }
 }
 
+/// A JSON integer as itself (signed or unsigned), `None` for a float.
+fn whole(number: &serde_json::Number) -> Option<i128> {
+    number
+        .as_i64()
+        .map(i128::from)
+        .or_else(|| number.as_u64().map(i128::from))
+}
+
 /// PHP 8's loose `$a == $b`.
 pub(crate) fn loose_eq(a: &Value, b: &Value) -> bool {
     match (a, b) {
@@ -321,10 +329,25 @@ pub(crate) fn loose_eq(a: &Value, b: &Value) -> bool {
         (Value::Bool(_), _) | (_, Value::Bool(_)) => truthy(a) == truthy(b),
         (Value::Null, Value::String(text)) | (Value::String(text), Value::Null) => text.is_empty(),
         (Value::Null, _) | (_, Value::Null) => !truthy(a) && !truthy(b),
-        (Value::Number(_), Value::Number(_)) => number(a) == number(b),
+        // Two integers compare exactly (PHP's int == int), not through a float, where ids
+        // past 2^53 would collapse.
+        (Value::Number(x), Value::Number(y)) => match (whole(x), whole(y)) {
+            (Some(x), Some(y)) => x == y,
+            _ => number(a) == number(b),
+        },
         (Value::Number(_), Value::String(text)) | (Value::String(text), Value::Number(_)) => {
             let numeric = if matches!(a, Value::Number(_)) { a } else { b };
-            if is_numeric_str(text) {
+            let exact = match numeric {
+                Value::Number(n) => whole(n).zip(
+                    text.trim_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C'])
+                        .parse::<i128>()
+                        .ok(),
+                ),
+                _ => None,
+            };
+            if let Some((x, y)) = exact {
+                x == y
+            } else if is_numeric_str(text) {
                 number(numeric) == number(&Value::String(text.clone()))
             } else {
                 string(numeric) == *text
@@ -520,6 +543,14 @@ mod tests {
         assert!(loose_eq(&json!(["US"]), &json!(["US"])));
         assert!(loose_eq(&json!({"0": "US"}), &json!(["US"])));
         assert!(!loose_eq(&json!(["US"]), &json!("US")));
+        // Integers past 2^53 compare exactly, as PHP's int == int does.
+        assert!(!loose_eq(
+            &json!(9_007_199_254_740_993_i64),
+            &json!(9_007_199_254_740_992_i64)
+        ));
+        assert!(!loose_eq(&json!(9_007_199_254_740_993_i64), &json!("9007199254740992")));
+        assert!(loose_eq(&json!(u64::MAX), &json!(" 18446744073709551615")));
+        assert!(loose_eq(&json!(5), &json!(5.0)));
         assert!(in_array_loose(&json!(2), &[json!("1"), json!("2")]));
         assert!(blank(&json!("  ")));
         assert!(!blank(&json!(0)));

@@ -118,6 +118,7 @@ async fn sync_field(
     data: &FieldDefinitionData,
     position: usize,
 ) -> Result<(), FormsError> {
+    crate::validation::ensure_runnable(data.validations.as_ref())?;
     let order = data.order.unwrap_or_else(|| order_of(position));
     let Some(field) = fields.iter().find(|field| field.key == data.key) else {
         let mut data = data.clone();

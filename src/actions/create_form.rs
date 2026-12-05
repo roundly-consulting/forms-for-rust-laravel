@@ -66,6 +66,7 @@ pub(crate) async fn create_field(
     data: &FieldDefinitionData,
     position: usize,
 ) -> Result<Field, FormsError> {
+    crate::validation::ensure_runnable(data.validations.as_ref())?;
     Ok(create!(Field {
         form_id: form.id,
         group_id: group.id,
