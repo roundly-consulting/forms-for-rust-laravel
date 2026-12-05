@@ -284,10 +284,22 @@ impl FieldRegistry {
     }
 }
 
-/// The registry in the container; the defaults before the provider registered it.
+/// The registry in the container; the defaults before the provider registered it, or outside a
+/// running application.
 pub(crate) async fn registry() -> Inject<FieldRegistry> {
-    match laravel::resolve::<FieldRegistry>().await {
+    match package_toolkit_for_rust_laravel::app::resolve::<FieldRegistry>().await {
         Ok(registry) => registry,
         Err(_) => Inject::from(Arc::new(FieldRegistry::default())),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn outside_an_application_the_registry_is_the_default() {
+        let registry = registry().await;
+        assert_eq!(registry.resolver_count(), FieldRegistry::default().resolver_count());
     }
 }

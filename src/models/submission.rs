@@ -75,8 +75,8 @@ impl Submission {
         Self::status.eq(Some(SubmissionStatus::Draft))
     }
 
-    /// Rows sent by `sender` (`whereMorphedTo`). A text key reads as its integer (`"05"` is 5);
-    /// any other key matches nothing.
+    /// Rows sent by `sender` (`whereMorphedTo`). A canonical text key reads as its integer (`"5"`
+    /// is 5, `"05"` isn't); any other key matches nothing.
     #[must_use]
     pub fn sent_by(sender: &ModelRef) -> Condition {
         match integer_key(sender) {

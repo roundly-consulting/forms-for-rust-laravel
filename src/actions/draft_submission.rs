@@ -150,7 +150,8 @@ mod tests {
     fn matches_senders() {
         let ada = ModelRef::new("user", 5);
         assert!(sent_by(Some("user"), Some(5), Some(&ada)));
-        assert!(sent_by(Some("user"), Some(5), Some(&ModelRef::new("user", "05"))));
+        assert!(sent_by(Some("user"), Some(5), Some(&ModelRef::new("user", "5"))));
+        assert!(!sent_by(Some("user"), Some(5), Some(&ModelRef::new("user", "05"))));
         assert!(!sent_by(Some("user"), Some(6), Some(&ada)));
         assert!(!sent_by(None, None, Some(&ada)));
         assert!(sent_by(None, None, None));

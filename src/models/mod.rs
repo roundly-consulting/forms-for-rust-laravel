@@ -25,19 +25,11 @@ pub(crate) fn sender_of(kind: Option<&String>, id: Option<i64>) -> Option<ModelR
     }
 }
 
-/// A host model's integer key: the sender columns hold integers. A text key that reads as one
-/// (`"05"`) is that integer.
+/// A host model's integer key: the sender columns hold integers. A text key counts only in its
+/// canonical form (`"5"`; never `"05"`, `"+5"`, `" 5"` or `"-5"`), so one row never answers to
+/// many spellings.
 pub(crate) fn integer_key(model: &ModelRef) -> Option<i64> {
-    match &model.id {
-        RefKey::Int(id) => Some(*id),
-        RefKey::String(text) => {
-            let digits = text.strip_prefix('-').unwrap_or(text);
-            if digits.is_empty() || !digits.bytes().all(|byte| byte.is_ascii_digit()) {
-                return None;
-            }
-            text.parse::<i64>().ok()
-        }
-    }
+    model.int_key()
 }
 
 /// The sender columns of `sender`: `(type, id)`.

@@ -276,12 +276,13 @@ async fn the_host_trait_submits_and_drafts_as_itself(_app: Application) -> larav
 async fn a_sender_key_must_be_an_integer(_app: Application) -> laravel::Result<()> {
     let form = common::contact().await?;
     let api = forms().await?;
-    let padded = api
-        .submit(&form, Submit::new(ann()).by(ModelRef::new("submitter", "05")))
+    let canonical = api
+        .submit(&form, Submit::new(ann()).by(ModelRef::new("submitter", "5")))
         .await?;
-    let aggregate = api.find_submission(&padded.uuid).await?;
+    let aggregate = api.find_submission(&canonical.uuid).await?;
     assert_eq!(aggregate.sender_id, Some(5));
-    for key in ["abc", "", "1.5", "99999999999999999999"] {
+    // Only the canonical spelling names a key: `05`, `+5`, ` 5` and `-5` aren't key 5.
+    for key in ["abc", "", "1.5", "99999999999999999999", "05", "+5", " 5", "-5"] {
         assert!(matches!(
             api.submit(&form, Submit::new(ann()).by(ModelRef::new("submitter", key)))
                 .await,
