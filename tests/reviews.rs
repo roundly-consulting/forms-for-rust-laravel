@@ -99,7 +99,7 @@ async fn quorum_and_weighted_rounds_are_set_up(_app: Application) -> laravel::Re
     let (first, second) = (reviewer().await?, reviewer().await?);
     let request = forms()
         .await?
-        .submission(&submission.uuid.to_string())
+        .submission(submission.uuid.to_string())
         .review()
         .await?
         .requiring([r(&first), r(&second)])
