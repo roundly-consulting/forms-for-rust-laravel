@@ -98,27 +98,26 @@ async fn aggregate_for(data: &SubmissionData) -> Result<FormSubmission, FormsErr
         uuid: data.uuid.clone(),
     };
     let uuid = parse_uuid(&data.uuid).ok_or_else(not_found)?;
-    let aggregate = match find(uuid).await? {
-        Some(aggregate) => aggregate,
-        None => {
-            let (sender_type, sender_id) = sender_columns(data.sender.as_ref())?;
-            // In a savepoint, so a lost race leaves the caller's transaction usable.
-            let created = transaction(async || {
-                Ok(create!(FormSubmission {
-                    uuid: uuid,
-                    form_id: data.form_id,
-                    sender_type: sender_type.clone(),
-                    sender_id: sender_id,
-                    status: SubmissionStatus::Final,
-                })
-                .await?)
+    let aggregate = if let Some(aggregate) = find(uuid).await? {
+        aggregate
+    } else {
+        let (sender_type, sender_id) = sender_columns(data.sender.as_ref())?;
+        // In a savepoint, so a lost race leaves the caller's transaction usable.
+        let created = transaction(async || {
+            Ok(create!(FormSubmission {
+                uuid: uuid,
+                form_id: data.form_id,
+                sender_type: sender_type.clone(),
+                sender_id: sender_id,
+                status: SubmissionStatus::Final,
             })
-            .await;
-            match created {
-                Ok(aggregate) => aggregate,
-                // Another writer created it first: take theirs.
-                Err(error) => find(uuid).await?.ok_or(error)?,
-            }
+            .await?)
+        })
+        .await;
+        match created {
+            Ok(aggregate) => aggregate,
+            // Another writer created it first: take theirs.
+            Err(error) => find(uuid).await?.ok_or(error)?,
         }
     };
     if aggregate.form_id != data.form_id || aggregate.is_draft() {

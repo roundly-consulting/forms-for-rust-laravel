@@ -95,10 +95,10 @@ pub(crate) fn parse(raw: &Value) -> Rule {
     let (name, parameters) = match raw {
         Value::Array(_) | Value::Object(_) => {
             let elements = php::elements(raw);
-            let name = elements.first().map(|first| php::string(first)).unwrap_or_default();
+            let name = elements.first().map_or_default(|first| php::string(first));
             let name = match raw {
                 // `Arr::get($rule, 0, '')` on an associative array reads the key `0`.
-                Value::Object(map) => map.get("0").map(php::string).unwrap_or_default(),
+                Value::Object(map) => map.get("0").map_or_default(php::string),
                 _ => name,
             };
             (
@@ -253,8 +253,7 @@ impl Validator {
     fn parsed(&self, attribute: &str) -> Vec<Rule> {
         self.rules
             .get(attribute)
-            .map(|raws| raws.iter().map(parse).collect())
-            .unwrap_or_default()
+            .map_or_default(|raws| raws.iter().map(parse).collect())
     }
 
     /// `getRule`: the first of `names` among `attribute`'s rules.

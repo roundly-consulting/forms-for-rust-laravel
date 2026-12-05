@@ -39,6 +39,8 @@ pub trait FieldResolver: Send + Sync {
     /// # Errors
     ///
     /// A database error.
+    // PHP's `fromStorage`: the field resolver contract's own verb.
+    #[allow(clippy::wrong_self_convention)]
     async fn from_storage(&self, field: &Field, sender: Option<&ModelRef>) -> Result<Value, FormsError> {
         let row = rows_of(field, sender).order_by(Submission::id.asc()).first().await?;
         Ok(row.map_or(Value::Null, |row| row.raw_value()))

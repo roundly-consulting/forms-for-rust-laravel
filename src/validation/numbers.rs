@@ -226,17 +226,17 @@ mod tests {
 
     #[test]
     fn parses_and_compares() {
-        assert!(number("1e3") == number("1000"));
-        assert!(number("1000.000") == number("1e3"));
+        assert_eq!(number("1e3"), number("1000"));
+        assert_eq!(number("1000.000"), number("1e3"));
         assert!(number(".5") < number("1"));
-        assert!(number("5.") == number("5"));
-        assert!(number("-0") == number("0"));
+        assert_eq!(number("5."), number("5"));
+        assert_eq!(number("-0"), number("0"));
         assert!(number("-2") < number("-1"));
         assert!(number("-1") < number("0"));
         assert!(number("0") < number("0.0001"));
         assert!(number("0") > number("-3"));
         assert!(number("12") > number("9.99"));
-        assert!(number("+7") == Decimal::from_int(7));
+        assert_eq!(number("+7"), Decimal::from_int(7));
         assert_eq!(Decimal::from_int(-7), number("-7.0"));
         for junk in ["", ".", "abc", "1e", "1x", "1e1000000", " 1", "--1"] {
             assert!(Decimal::parse(junk).is_none(), "{junk}");

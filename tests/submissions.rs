@@ -339,10 +339,45 @@ async fn input_helpers_read_paths(_app: Application) -> laravel::Result<()> {
     assert_eq!(with.all_json()["contact"]["about"]["cv"], json!({"upload": "Note.TXT"}));
     let aggregate = FormSubmission::factory().pending().create().await?;
     assert!(aggregate.is_pending_approval());
-    assert!(!SubmissionHandle::of(aggregate.clone()).uuid().is_empty());
+    assert_ne!(SubmissionHandle::of(aggregate.clone()).uuid(), "");
     let row = Submission::factory().draft().create().await?;
     assert!(row.is_draft());
     let row = Submission::factory().final_row().create().await?;
     assert!(!row.is_draft());
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn a_submission_is_trashed_restored_and_deleted_for_good(_app: Application) -> laravel::Result<()> {
+    let form = common::contact().await?;
+    let api = forms().await?;
+    let result = api.submit(&form, Submit::new(ann())).await?;
+    let submission = api.find_submission(&result.uuid).await?;
+
+    api.delete_submission(&submission, false).await?;
+    assert!(matches!(
+        api.find_submission(&result.uuid).await,
+        Err(FormsError::SubmissionNotFound { .. })
+    ));
+    assert_eq!(
+        api.submissions(&form).get().await?,
+        [] as [forms_for_rust_laravel::AssembledSubmission; 0]
+    );
+    assert_eq!(Submission::query().filter(Submission::kept()).count().await?, 0);
+    let trashed = FormSubmission::query()
+        .filter(FormSubmission::id.eq(submission.id))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("gone"))?;
+    assert!(trashed.deleted_at.is_some());
+
+    let restored = api.restore_submission(&trashed).await?;
+    assert!(restored.deleted_at.is_none());
+    assert_eq!(api.restore_submission(&restored).await?.id, restored.id);
+    assert_eq!(api.submissions(&form).count().await?, 1);
+
+    api.delete_submission(&restored, true).await?;
+    assert_eq!(FormSubmission::query().count().await?, 0);
+    assert_eq!(Submission::query().count().await?, 0);
     Ok(())
 }

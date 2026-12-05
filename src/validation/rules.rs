@@ -59,13 +59,11 @@ fn pcre(pattern: &str) -> Option<Regex> {
     for modifier in modifiers.chars() {
         match modifier {
             'i' | 'm' | 's' | 'x' | 'U' => flags.push(modifier),
-            'u' => {}
+            'u' | '\n' | ' ' | '\r' => {}
             'D' => dollar_end_only = true,
-            '\n' | ' ' | '\r' => {}
             _ => return None,
         }
     }
-    let flags = flags.replace('U', "U");
     let mut source = if flags.is_empty() {
         String::new()
     } else {
@@ -337,7 +335,7 @@ fn is_mac(text: &str) -> bool {
 fn is_canonical_base64(text: &str) -> bool {
     const ALPHABET: &[u8] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
     let bytes = text.as_bytes();
-    if bytes.is_empty() || bytes.len() % 4 != 0 {
+    if bytes.is_empty() || !bytes.len().is_multiple_of(4) {
         return false;
     }
     let padding = bytes.iter().rev().take_while(|byte| **byte == b'=').count();
@@ -356,8 +354,8 @@ fn is_canonical_base64(text: &str) -> bool {
     };
     // The bits past the data must be zero for the encoding to be the canonical one.
     match padding {
-        1 => last & 0b11 == 0,
-        2 => last & 0b1111 == 0,
+        1 => last.trailing_zeros() >= 2,
+        2 => last.trailing_zeros() >= 4,
         _ => true,
     }
 }
@@ -561,15 +559,14 @@ impl Validator {
                 .rule(first, &["DateFormat"])
                 .map_or_else(|| format.clone(), |rule| parameter(&rule.parameters, 0).to_owned());
             let second = Self::date_with_format(&other_format, Item::Value(&Value::String(first.to_owned())));
-            let second = match second {
-                Some(date) => Some(date),
-                None => {
-                    let other = self.item(first);
-                    if other.is_null() {
-                        return true;
-                    }
-                    Self::date_with_format(&other_format, other)
+            let second = if let Some(date) = second {
+                Some(date)
+            } else {
+                let other = self.item(first);
+                if other.is_null() {
+                    return true;
                 }
+                Self::date_with_format(&other_format, other)
             };
             return match (first_date, second) {
                 (Some(left), Some(right)) => compare.holds(left.cmp(&right)),
@@ -578,8 +575,8 @@ impl Validator {
         }
         let bound = dates::parse(first)
             .or_else(|| Self::date_of(self.item(first)))
-            .map(|date| date.as_second());
-        let date = Self::date_of(item).map(|date| date.as_second());
+            .map(laravel::time::Timestamp::as_second);
+        let date = Self::date_of(item).map(laravel::time::Timestamp::as_second);
         // PHP compares the timestamps, and `null` as a boolean against an integer.
         match (date, bound) {
             (Some(left), Some(right)) => compare.holds(left.cmp(&right)),
@@ -677,14 +674,12 @@ impl Validator {
 
     fn allows_svg_for_dimensions(&self, attribute: &str) -> bool {
         let parameters = |name: &str| -> Vec<String> {
-            self.rule(attribute, &[name])
-                .map(|rule| {
-                    rule.parameters
-                        .iter()
-                        .map(|parameter| parameter.to_lowercase())
-                        .collect()
-                })
-                .unwrap_or_default()
+            self.rule(attribute, &[name]).map_or_default(|rule| {
+                rule.parameters
+                    .iter()
+                    .map(|parameter| parameter.to_lowercase())
+                    .collect()
+            })
         };
         self.rule(attribute, &["Image"])
             .is_some_and(|rule| rule.parameters.iter().any(|parameter| parameter == "allow_svg"))
@@ -694,6 +689,8 @@ impl Validator {
                 .any(|mime| mime == "image/svg+xml" || mime == "image/svg")
     }
 
+    // PHP compares the stated dimensions to the image's exactly.
+    #[allow(clippy::float_cmp)]
     fn dimensions(&self, attribute: &str, upload: &Upload, parameters: &[String]) -> Result<bool, FormsError> {
         let mime = files::mime_type(upload);
         if mime == "image/svg+xml" || mime == "image/svg" {
@@ -816,7 +813,8 @@ impl Validator {
             },
             "Ascii" => matches!(item, Item::Value(Value::String(text)) if text.is_ascii()),
             "Base64" => matches!(item, Item::Value(Value::String(text)) if is_canonical_base64(text)),
-            "Bail" | "Nullable" | "Sometimes" => true,
+            // Without `*` in a field path there are no siblings for `distinct` to repeat.
+            "Bail" | "Nullable" | "Sometimes" | "Distinct" => true,
             "Before" => {
                 require(parameters, 1, "before")?;
                 self.compare_dates(attribute, item, parameters, Compare::Less)
@@ -843,9 +841,7 @@ impl Validator {
                 _ => false,
             },
             "AlphaDash" | "AlphaNum" => {
-                if !is_string_or_numeric(item) {
-                    false
-                } else {
+                if is_string_or_numeric(item) {
                     let text = text(item).unwrap_or_default();
                     let regex = match (rule.name.as_str(), first == "ascii") {
                         ("AlphaDash", true) => &ALPHA_DASH_ASCII,
@@ -854,6 +850,8 @@ impl Validator {
                         (_, false) => &ALPHA_NUM,
                     };
                     matches(regex, &text)
+                } else {
+                    false
                 }
             }
             "Array" => match item.value() {
@@ -990,8 +988,6 @@ impl Validator {
                 Item::File(upload) => self.dimensions(attribute, upload, parameters)?,
                 _ => false,
             },
-            // Without `*` in a field path there are no siblings to repeat.
-            "Distinct" => true,
             "Email" => {
                 if parameters
                     .iter()
@@ -1000,8 +996,17 @@ impl Validator {
                     return Err(unsupported());
                 }
                 match item {
-                    Item::Value(Value::String(text)) => {
-                        text.len() <= 254 && !text.contains(['\r', '\n']) && is_email(text).await
+                    Item::Value(Value::String(text)) if text.len() <= 254 && !text.contains(['\r', '\n']) => {
+                        // Laravel runs every named validation (an unknown name is `rfc`), `rfc`
+                        // alone when none is named.
+                        let named = |name: &str| parameters.iter().any(|parameter| parameter == name);
+                        let rfc = parameters.is_empty()
+                            || parameters
+                                .iter()
+                                .any(|parameter| !matches!(parameter.as_str(), "filter" | "filter_unicode"));
+                        (!named("filter") || filter_email(text, false))
+                            && (!named("filter_unicode") || filter_email(text, true))
+                            && (!rfc || is_email(text).await)
                     }
                     _ => false,
                 }
@@ -1075,7 +1080,7 @@ impl Validator {
                             None
                         } else {
                             let id = id.replace('\\', "");
-                            let value = php::filter_int_str(&id).map_or(Value::String(id), |int| Value::from(int));
+                            let value = php::filter_int_str(&id).map_or(Value::String(id), Value::from);
                             Some((id_column, value))
                         }
                     }
@@ -1347,7 +1352,7 @@ impl Validator {
                             text.ends_with(needle.as_str())
                         }
                     });
-                    found == !rule.name.starts_with("Doesnt")
+                    found != rule.name.starts_with("Doesnt")
                 } else {
                     false
                 }
@@ -1357,14 +1362,11 @@ impl Validator {
                 let group = parameters
                     .first()
                     .map_or_else(|| "ALL".to_owned(), |group| group.to_uppercase());
-                match item {
-                    Item::Value(Value::String(name)) => {
-                        timezone_matches(name, &group, parameters.get(1).map(String::as_str)).ok_or_else(unsupported)?
-                    }
-                    _ => {
-                        timezone_matches("", &group, parameters.get(1).map(String::as_str)).ok_or_else(unsupported)?;
-                        false
-                    }
+                if let Item::Value(Value::String(name)) = item {
+                    timezone_matches(name, &group, parameters.get(1).map(String::as_str)).ok_or_else(unsupported)?
+                } else {
+                    timezone_matches("", &group, parameters.get(1).map(String::as_str)).ok_or_else(unsupported)?;
+                    false
                 }
             }
             "Url" => matches!(item, Item::Value(Value::String(text)) if url::is_url(text, parameters)),
@@ -1397,6 +1399,45 @@ async fn is_email(text: &str) -> bool {
         .validate(&input)
         .await
         .is_ok()
+}
+
+/// PHP's `FILTER_VALIDATE_EMAIL` (`ext/filter`'s pattern; `unicode` for
+/// `FILTER_FLAG_EMAIL_UNICODE`), its lookaheads checked by hand: at most 64 characters before
+/// the `@`, no domain label of 64 or more, and an address literal that parses.
+fn filter_email(text: &str, unicode: bool) -> bool {
+    static ASCII: LazyLock<Option<Regex>> = LazyLock::new(|| email_pattern(""));
+    static UNICODE: LazyLock<Option<Regex>> = LazyLock::new(|| email_pattern(r"\x{80}-\x{10FFFF}"));
+    static QUAD: LazyLock<Option<Regex>> = LazyLock::new(|| {
+        Regex::new(
+            r"\A(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])(?:\.(?:25[0-5]|2[0-4][0-9]|1[0-9]{2}|[1-9]?[0-9])){3}\z",
+        )
+        .ok()
+    });
+    let Some((local, domain)) = text.rsplit_once('@') else {
+        return false;
+    };
+    let units = local.chars().filter(|character| *character != '"').count();
+    if text.len() > 320 || units > 64 || !matches(if unicode { &UNICODE } else { &ASCII }, text) {
+        return false;
+    }
+    if let Some(literal) = domain.strip_prefix('[').and_then(|rest| rest.strip_suffix(']')) {
+        return match literal.get(..5) {
+            Some(prefix) if prefix.eq_ignore_ascii_case("IPv6:") => literal
+                .get(5..)
+                .is_some_and(|address| address.parse::<std::net::Ipv6Addr>().is_ok()),
+            _ => matches(&QUAD, literal),
+        };
+    }
+    domain.split('.').all(|label| label.chars().count() < 64)
+}
+
+fn email_pattern(extra: &str) -> Option<Regex> {
+    let atom = format!(r"[\x21\x23-\x27\x2A\x2B\x2D\x2F-\x39\x3D\x3F\x5E-\x7E{extra}]+");
+    let quoted = format!(r"\x22(?:[\x01-\x08\x0B\x0C\x0E-\x1F\x21\x23-\x5B\x5D-\x7F{extra}]|\x5C[\x00-\x7F])*\x22");
+    let word = format!("(?:{atom}|{quoted})");
+    let host = r"(?:(?:xn--)?[a-z0-9]+(?:-+[a-z0-9]+)*\.){1,126}(?:[a-z][a-z0-9]*|xn--[a-z0-9]+)(?:-+[a-z0-9]+)*";
+    let literal = r"\[[^\]]*\]";
+    Regex::new(&format!(r"(?i)\A{word}(?:\.{word})*@(?:{host}|{literal})\z")).ok()
 }
 
 /// `active_url`: the URL's host has A or AAAA records.
@@ -1432,6 +1473,33 @@ mod tests {
     use super::*;
 
     #[test]
+    fn filters_emails_as_php() {
+        // `filter_var($email, FILTER_VALIDATE_EMAIL)` on PHP 8.5.
+        for (email, valid) in [
+            ("ann@localhost", false),
+            ("ann@example.com", true),
+            ("a.b@ex-ample.co", true),
+            ("\"a b\"@ex.com", false),
+            ("\"a.b\"@ex.com", true),
+            ("a@[1.2.3.4]", true),
+            ("a@[1.2.3.400]", false),
+            ("a@[IPv6:::1]", true),
+            ("a@[IPv6:zz]", false),
+            ("a@ex..com", false),
+            ("č@ex.com", false),
+            ("a@ex.c0m", true),
+            ("a@1ex.com", true),
+            ("a@ex.1com", false),
+            ("no-at-sign", false),
+        ] {
+            assert_eq!(filter_email(email, false), valid, "{email}");
+        }
+        assert!(filter_email("č@ex.com", true));
+        assert!(!filter_email(&format!("{}@ex.com", "a".repeat(65)), false));
+        assert!(!filter_email(&format!("a@{}.com", "b".repeat(64)), false));
+    }
+
+    #[test]
     fn pcre_patterns() {
         let check = |pattern: &str, text: &str| pcre(pattern).is_some_and(|regex| regex.is_match(text));
         assert!(check("/^(sm|md)$/", "md"));
@@ -1446,7 +1514,7 @@ mod tests {
         assert!(pcre("/(?<=a)b/").is_none());
         assert!(pcre("/unterminated").is_none());
         assert!(check("(a)", "a"));
-        assert!(check("[a]m", "A") == false);
+        assert!(!check("[a]m", "A"));
     }
 
     #[test]

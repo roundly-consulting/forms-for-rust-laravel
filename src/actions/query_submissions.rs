@@ -29,16 +29,16 @@ impl QuerySubmissions {
     pub async fn execute(&self, query: &SubmissionQuery) -> Result<Vec<AssembledSubmission>, FormsError> {
         let mut filter = Submission::form_id.eq(query.form.id) & Submission::kept();
         if !query.include_drafts {
-            filter = filter & Submission::final_rows();
+            filter &= Submission::final_rows();
         }
         if let Some(sender) = &query.sender {
-            filter = filter & Submission::sent_by(sender);
+            filter &= Submission::sent_by(sender);
         }
         if let Some(uuid) = &query.uuid {
             let Some(uuid) = parse_uuid(uuid) else {
                 return Ok(Vec::new());
             };
-            filter = filter & Submission::uuid.eq(uuid);
+            filter &= Submission::uuid.eq(uuid);
         }
         if let Some(status) = query.status {
             let uuids: Vec<_> = FormSubmission::query()
@@ -51,7 +51,7 @@ impl QuerySubmissions {
             if uuids.is_empty() {
                 return Ok(Vec::new());
             }
-            filter = filter & Submission::uuid.is_in(uuids);
+            filter &= Submission::uuid.is_in(uuids);
         }
         let rows = Submission::query()
             .filter(filter)
@@ -92,11 +92,12 @@ impl QuerySubmissions {
             .map(|rows| assemble(&rows, &fields, &groups, &shared))
             .collect();
         // By the second, as PHP's `getTimestamp()` compares; ties keep the rows' order.
-        let second = |submission: &AssembledSubmission| submission.submitted_at.map(|at| at.as_second());
+        let second =
+            |submission: &AssembledSubmission| submission.submitted_at.map(laravel::time::Timestamp::as_second);
         if query.latest {
-            assembled.sort_by(|a, b| second(b).cmp(&second(a)));
+            assembled.sort_by_key(|a| std::cmp::Reverse(second(a)));
         } else {
-            assembled.sort_by(|a, b| second(a).cmp(&second(b)));
+            assembled.sort_by_key(second);
         }
         Ok(assembled)
     }
@@ -144,7 +145,7 @@ fn assemble(
     }
     let first = rows.first();
     AssembledSubmission {
-        uuid: first.map(|row| row.uuid.to_string()).unwrap_or_default(),
+        uuid: first.map_or_default(|row| row.uuid.to_string()),
         values,
         sender_id: first.and_then(|row| row.sender_id),
         sender_type: first.and_then(|row| row.sender_type.clone()),

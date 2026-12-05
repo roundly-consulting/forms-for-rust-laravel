@@ -35,7 +35,7 @@ fn convert(kind: AttributeType, value: &Value) -> Option<AttributeValue> {
             Value::Number(number) if number.is_i64() => number.as_i64().map(AttributeValue::Int),
             Value::Number(number) => number
                 .as_f64()
-                .filter(|float| float.floor() == *float && float.abs() < 9.2e18)
+                .filter(|float| float.fract() == 0.0 && float.abs() < 9.2e18)
                 .map(|float| {
                     // Whole and in range, so the cast is exact.
                     #[allow(clippy::cast_possible_truncation)]

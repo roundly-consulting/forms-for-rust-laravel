@@ -4,6 +4,8 @@
 //! keywords `now`, `today`, `midnight`, `tomorrow`, `yesterday` and `±N unit` offsets; and
 //! `DateTime::createFromFormat` / `DateTime::format` for `date_format`.
 
+use std::fmt::Write as _;
+
 use laravel::time::civil::{Date, DateTime, Time};
 use laravel::time::{Timestamp, ToSpan, tz};
 
@@ -271,7 +273,10 @@ const fn amount_is_negative(sign: char) -> bool {
     sign == '-'
 }
 
-fn moment_of(text: &str) -> Option<(Moment, Option<(i64, i64, i64)>)> {
+/// A date read as written: year, month, day.
+type DateParts = (i64, i64, i64);
+
+fn moment_of(text: &str) -> Option<(Moment, Option<DateParts>)> {
     let text = crate::php::trim(text);
     let now = today();
     let midnight = now.date().to_datetime(Time::midnight());
@@ -561,6 +566,8 @@ fn suffix(day: i8) -> &'static str {
 
 /// `DateTime::format($format)`: the characters [`create_from_format`] reads, plus `N w t L c r
 /// Z`; any other character is written as is.
+// One arm per PHP format character: splitting the table would hide it.
+#[allow(clippy::too_many_lines)]
 pub(crate) fn format(pattern: &str, moment: Moment) -> String {
     let civil = moment.civil;
     let mut out = String::new();
@@ -572,7 +579,9 @@ pub(crate) fn format(pattern: &str, moment: Moment) -> String {
     };
     while let Some(character) = characters.next() {
         match character {
-            'd' => out.push_str(&format!("{:02}", civil.day())),
+            'd' => {
+                let _ = write!(out, "{:02}", civil.day());
+            }
             'j' => out.push_str(&civil.day().to_string()),
             'D' => out.push_str(
                 DAYS.get(usize::try_from(weekday - 1).unwrap_or(0))
@@ -588,7 +597,9 @@ pub(crate) fn format(pattern: &str, moment: Moment) -> String {
             'w' => out.push_str(&(weekday % 7).to_string()),
             'S' => out.push_str(suffix(civil.day())),
             'z' => out.push_str(&(civil.day_of_year() - 1).to_string()),
-            'm' => out.push_str(&format!("{:02}", civil.month())),
+            'm' => {
+                let _ = write!(out, "{:02}", civil.month());
+            }
             'n' => out.push_str(&civil.month().to_string()),
             'M' => out.push_str(
                 MONTHS
@@ -604,18 +615,34 @@ pub(crate) fn format(pattern: &str, moment: Moment) -> String {
             ),
             't' => out.push_str(&civil.days_in_month().to_string()),
             'L' => out.push_str(if civil.in_leap_year() { "1" } else { "0" }),
-            'Y' => out.push_str(&format!("{:04}", civil.year())),
-            'y' => out.push_str(&format!("{:02}", civil.year().rem_euclid(100))),
+            'Y' => {
+                let _ = write!(out, "{:04}", civil.year());
+            }
+            'y' => {
+                let _ = write!(out, "{:02}", civil.year().rem_euclid(100));
+            }
             'a' => out.push_str(if civil.hour() < 12 { "am" } else { "pm" }),
             'A' => out.push_str(if civil.hour() < 12 { "AM" } else { "PM" }),
             'g' => out.push_str(&hour12.to_string()),
-            'h' => out.push_str(&format!("{hour12:02}")),
+            'h' => {
+                let _ = write!(out, "{hour12:02}");
+            }
             'G' => out.push_str(&civil.hour().to_string()),
-            'H' => out.push_str(&format!("{:02}", civil.hour())),
-            'i' => out.push_str(&format!("{:02}", civil.minute())),
-            's' => out.push_str(&format!("{:02}", civil.second())),
-            'u' => out.push_str(&format!("{:06}", civil.subsec_nanosecond() / 1000)),
-            'v' => out.push_str(&format!("{:03}", civil.subsec_nanosecond() / 1_000_000)),
+            'H' => {
+                let _ = write!(out, "{:02}", civil.hour());
+            }
+            'i' => {
+                let _ = write!(out, "{:02}", civil.minute());
+            }
+            's' => {
+                let _ = write!(out, "{:02}", civil.second());
+            }
+            'u' => {
+                let _ = write!(out, "{:06}", civil.subsec_nanosecond() / 1000);
+            }
+            'v' => {
+                let _ = write!(out, "{:03}", civil.subsec_nanosecond() / 1_000_000);
+            }
             'e' | 'T' => out.push_str(&if moment.offset == 0 {
                 "UTC".to_owned()
             } else {
@@ -630,7 +657,9 @@ pub(crate) fn format(pattern: &str, moment: Moment) -> String {
             }),
             'Z' => out.push_str(&moment.offset.to_string()),
             'U' => out.push_str(&moment.timestamp().map_or(0, Timestamp::as_second).to_string()),
-            'c' => out.push_str(&format!("{}{}", format_plain(civil), offset_text(moment.offset, true))),
+            'c' => {
+                let _ = write!(out, "{}{}", format_plain(civil), offset_text(moment.offset, true));
+            }
             'r' => out.push_str(&format(r"D, d M Y H:i:s O", moment)),
             '\\' => {
                 if let Some(literal) = characters.next() {

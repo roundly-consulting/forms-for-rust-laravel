@@ -95,4 +95,11 @@ pub trait FormsApi: Send + Sync {
 
     /// Restores a deleted field.
     async fn restore_field(&self, field: &Field) -> Result<Field, FormsError>;
+
+    /// Deletes a whole submission and its rows: softly (hidden from every read), or for good
+    /// with `force`, its uploads purged.
+    async fn delete_submission(&self, submission: &FormSubmission, force: bool) -> Result<(), FormsError>;
+
+    /// Restores a softly deleted submission and its rows.
+    async fn restore_submission(&self, submission: &FormSubmission) -> Result<FormSubmission, FormsError>;
 }

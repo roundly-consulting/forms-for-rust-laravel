@@ -541,4 +541,12 @@ impl FormsApi for FormsFake {
     async fn restore_field(&self, field: &Field) -> Result<Field, FormsError> {
         self.inner.restore_field(field).await
     }
+
+    async fn delete_submission(&self, submission: &FormSubmission, force: bool) -> Result<(), FormsError> {
+        self.inner.delete_submission(submission, force).await
+    }
+
+    async fn restore_submission(&self, submission: &FormSubmission) -> Result<FormSubmission, FormsError> {
+        self.inner.restore_submission(submission).await
+    }
 }

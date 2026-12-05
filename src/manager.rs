@@ -4,9 +4,9 @@ use approvals_for_rust_laravel::ApprovalRequest;
 use package_toolkit_for_rust_laravel::async_trait;
 
 use crate::actions::{
-    CreateForm, CreateSubmission, DeleteField, DeleteForm, DeleteGroup, DraftSubmission, FinalizeSubmission, FindForm,
-    FindSubmission, QuerySubmissions, RestoreField, RestoreForm, RestoreGroup, ReviewSubmission, StoreSubmission,
-    SyncForms, UpdateForm, ValidateSubmission,
+    CreateForm, CreateSubmission, DeleteField, DeleteForm, DeleteGroup, DeleteSubmission, DraftSubmission,
+    FinalizeSubmission, FindForm, FindSubmission, QuerySubmissions, RestoreField, RestoreForm, RestoreGroup,
+    RestoreSubmission, ReviewSubmission, StoreSubmission, SyncForms, UpdateForm, ValidateSubmission,
 };
 use crate::contract::FormsApi;
 use crate::data::{AssembledSubmission, Draft, FieldAnswer, FormDefinitionData, OpenReview, SubmissionResult, Submit};
@@ -95,5 +95,13 @@ impl FormsApi for FormsManager {
 
     async fn restore_field(&self, field: &Field) -> Result<Field, FormsError> {
         RestoreField::new().execute(field).await
+    }
+
+    async fn delete_submission(&self, submission: &FormSubmission, force: bool) -> Result<(), FormsError> {
+        DeleteSubmission::new().execute(submission, force).await
+    }
+
+    async fn restore_submission(&self, submission: &FormSubmission) -> Result<FormSubmission, FormsError> {
+        RestoreSubmission::new().execute(submission).await
     }
 }

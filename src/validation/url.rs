@@ -42,7 +42,7 @@ const PROTOCOLS: &str = concat!(
     r"z39\.50r|z39\.50s",
 );
 
-const PATTERN: &str = r#"(?ix)^
+const PATTERN: &str = r"(?ix)^
             (LARAVEL_PROTOCOLS)://                                 # protocol
             (((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+:)?((?:[\_\.\pL\pN-]|%[0-9A-Fa-f]{2})+)@)?  # basic auth
             (
@@ -69,7 +69,7 @@ const PATTERN: &str = r#"(?ix)^
             (?:/ (?:[\pL\pN\-._\~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})* )*          # a path
             (?:\? (?:[\pL\pN\-._\~!$&'\[\]()*+,;=:@/?]|%[0-9A-Fa-f]{2})* )?   # a query (optional)
             (?:\# (?:[\pL\pN\-._\~!$&'()*+,;=:@/?]|%[0-9A-Fa-f]{2})* )?       # a fragment (optional)
-        \n?\z"#;
+        \n?\z";
 
 /// Compiled patterns by protocol list: a form's rules name a handful.
 static PATTERNS: LazyLock<RwLock<HashMap<String, Option<Regex>>>> = LazyLock::new(Default::default);

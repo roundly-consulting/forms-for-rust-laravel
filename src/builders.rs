@@ -279,14 +279,14 @@ impl FieldBuilder {
 
     /// Shows only while the field `field` (a key in the form, or `group.field`) compares to
     /// `value` by `operator` (`=`, `!=`, `in`, `not_in`, `filled`, `empty`).
-    pub fn visible_when(&mut self, field: impl Into<String>, value: Value, operator: &str) -> &mut Self {
+    pub fn visible_when(&mut self, field: impl Into<String>, value: impl Into<Value>, operator: &str) -> &mut Self {
         self.conditions
-            .push(json!({ "field": field.into(), "operator": operator, "value": value }));
+            .push(json!({ "field": field.into(), "operator": operator, "value": value.into() }));
         self
     }
 
     /// Required, and shown only while the condition holds.
-    pub fn required_when(&mut self, field: impl Into<String>, value: Value, operator: &str) -> &mut Self {
+    pub fn required_when(&mut self, field: impl Into<String>, value: impl Into<Value>, operator: &str) -> &mut Self {
         self.required();
         self.visible_when(field, value, operator)
     }

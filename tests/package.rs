@@ -21,5 +21,5 @@ fn every_language_has_the_same_lines() {
 
 #[test]
 fn the_manager_reaches_every_action() {
-    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 18);
+    testing_for_rust_laravel::api::assert_manager_reaches_every_action(DIR, 20);
 }

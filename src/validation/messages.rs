@@ -430,7 +430,7 @@ impl Validator {
     }
 
     /// `getDisplayableValue`: the application's `validation.values` line, else the value as text.
-    pub(super) fn displayable_value(&self, attribute: &str, value: &Value) -> String {
+    pub(super) fn displayable_value(attribute: &str, value: &Value) -> String {
         if php::is_array(value) {
             return "array".to_owned();
         }
@@ -445,8 +445,8 @@ impl Validator {
         }
     }
 
-    fn displayable_parameter(&self, attribute: &str, parameter: &str) -> String {
-        self.displayable_value(attribute, &Value::String(parameter.to_owned()))
+    fn displayable_parameter(attribute: &str, parameter: &str) -> String {
+        Self::displayable_value(attribute, &Value::String(parameter.to_owned()))
     }
 
     fn attribute_list(&self, parameters: &[String]) -> Vec<String> {
@@ -541,8 +541,8 @@ impl Validator {
             let shown = match self.item(attribute) {
                 Item::File(_) => None,
                 Item::Value(value) if php::is_array(value) => None,
-                Item::Value(value) => Some(self.displayable_value(attribute, value)),
-                Item::Missing => Some(self.displayable_value(attribute, &Value::Null)),
+                Item::Value(value) => Some(Self::displayable_value(attribute, value)),
+                Item::Missing => Some(Self::displayable_value(attribute, &Value::Null)),
             };
             if let Some(shown) = shown {
                 message = message.replace(":input", &shown);
@@ -560,12 +560,12 @@ impl Validator {
         let in_values = || -> Vec<String> {
             parameters
                 .iter()
-                .map(|parameter| self.displayable_parameter(attribute, parameter))
+                .map(|parameter| Self::displayable_parameter(attribute, parameter))
                 .collect()
         };
         match rule {
             "AcceptedIf" | "DeclinedIf" | "MissingIf" | "PresentIf" | "RequiredIf" | "ProhibitedIf" => {
-                let value = self.displayable_value(first, self.item(first).value().unwrap_or(&Value::Null));
+                let value = Self::displayable_value(first, self.item(first).value().unwrap_or(&Value::Null));
                 keep_case(
                     message,
                     &[("other", self.displayable_attribute(first)), ("value", value)],
@@ -596,7 +596,7 @@ impl Validator {
             "Max" | "MaxDigits" => replace_all(message, &[(":max", first)]),
             "MissingUnless" | "PresentUnless" => {
                 let other = self.displayable_attribute(first);
-                let value = self.displayable_parameter(first, parameters.get(1).map_or("", String::as_str));
+                let value = Self::displayable_parameter(first, parameters.get(1).map_or("", String::as_str));
                 replace_all(message, &[(":other", &other), (":value", &value)])
             }
             "MissingWith" | "MissingWithAll" | "PresentWith" | "PresentWithAll" | "RequiredWith"
@@ -613,12 +613,12 @@ impl Validator {
                     Some(Value::Object(map)) => map
                         .keys()
                         .filter(|key| !parameters.contains(key))
-                        .map(|key| self.displayable_parameter(attribute, key))
+                        .map(|key| Self::displayable_parameter(attribute, key))
                         .collect(),
                     Some(Value::Array(items)) => (0..items.len())
                         .map(|index| index.to_string())
                         .filter(|key| !parameters.contains(key))
-                        .map(|key| self.displayable_parameter(attribute, &key))
+                        .map(|key| Self::displayable_parameter(attribute, &key))
                         .collect(),
                     _ => Vec::new(),
                 };
@@ -637,7 +637,7 @@ impl Validator {
                 let values: Vec<String> = parameters
                     .iter()
                     .skip(1)
-                    .map(|value| self.displayable_parameter(first, value))
+                    .map(|value| Self::displayable_parameter(first, value))
                     .collect();
                 let message = replace_all(
                     message,
@@ -651,7 +651,7 @@ impl Validator {
             }
             "Before" | "BeforeOrEqual" | "After" | "AfterOrEqual" | "DateEquals" => {
                 let date = if super::dates::parse(first).is_some() {
-                    self.displayable_parameter(attribute, first)
+                    Self::displayable_parameter(attribute, first)
                 } else {
                     self.displayable_attribute(first)
                 };

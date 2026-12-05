@@ -48,8 +48,7 @@ fn definition(fields: &Value) -> Value {
             json!(
                 chars
                     .next()
-                    .map(|first| first.to_uppercase().chain(chars).collect::<String>())
-                    .unwrap_or_default()
+                    .map_or_default(|first| first.to_uppercase().chain(chars).collect::<String>())
             )
         });
         entry.insert("name".to_owned(), name);
@@ -162,32 +161,39 @@ async fn the_schema_matches_the_php_twin(_app: Application) -> laravel::Result<(
 async fn stored_rules_validate_as_in_php(_app: Application) -> laravel::Result<()> {
     let golden = golden("contract/validation.json");
     let cases = golden["cases"].as_array().cloned().unwrap_or_default();
-    assert_eq!(cases.len(), 103);
+    assert_eq!(cases.len(), 209);
+    let mut failures = Vec::new();
     for case in &cases {
         let name = case["name"].as_str().unwrap_or_default();
         locale::set(case.get("locale").and_then(Value::as_str).unwrap_or("en"));
         let form = case_form(&case["fields"]).await?;
         let outcome = forms().await?.validate(&form, &case_input(case)).await;
-        match outcome {
+        let actual = match outcome {
             // PHP encodes an empty array as `[]`.
-            Ok(validated) => assert_eq!(
-                Some(&validated.all_json()).map(|all| if all == &json!({}) { json!([]) } else { all.clone() }),
-                case.get("validated").cloned(),
-                "{name}: validated (PHP: {:?})",
-                case.get("errors")
-            ),
-            Err(FormsError::Invalid(invalid)) => {
-                let errors = serde_json::to_value(invalid.errors())?;
-                let expected = case.get("errors").cloned().unwrap_or(Value::Null);
-                assert_ordered(&errors, &expected, name);
+            Ok(validated) => {
+                let all = validated.all_json();
+                json!({"validated": if all == json!({}) { json!([]) } else { all }})
             }
-            Err(FormsError::UnsupportedRule { .. }) => {
-                assert_eq!(case.get("unsupported"), Some(&json!(true)), "{name}");
-            }
-            Err(other) => panic!("{name}: {other}"),
+            Err(FormsError::Invalid(invalid)) => json!({"errors": serde_json::to_value(invalid.errors())?}),
+            Err(FormsError::UnsupportedRule { .. }) => json!({"unsupported": true}),
+            Err(other) => json!({"failed": other.to_string()}),
+        };
+        let expected = ["validated", "errors", "unsupported"]
+            .iter()
+            .filter_map(|key| case.get(*key).map(|value| ((*key).to_owned(), value.clone())))
+            .collect::<Map<_, _>>();
+        // Ordered: PHP reports the errors in rule order.
+        if serde_json::to_string(&actual)? != serde_json::to_string(&Value::Object(expected.clone()))? {
+            failures.push(format!("{name}: {actual} != {}", Value::Object(expected)));
         }
         locale::set("en");
     }
+    assert!(
+        failures.is_empty(),
+        "{} case(s) differ:\n{}",
+        failures.len(),
+        failures.join("\n")
+    );
     Ok(())
 }
 
@@ -343,12 +349,11 @@ struct Uuids(Vec<String>);
 
 impl Uuids {
     fn name(&mut self, uuid: &str) -> String {
-        let position = match self.0.iter().position(|known| known == uuid) {
-            Some(position) => position,
-            None => {
-                self.0.push(uuid.to_owned());
-                self.0.len() - 1
-            }
+        let position = if let Some(position) = self.0.iter().position(|known| known == uuid) {
+            position
+        } else {
+            self.0.push(uuid.to_owned());
+            self.0.len() - 1
         };
         format!("U{}", position + 1)
     }
@@ -363,8 +368,8 @@ impl Uuids {
     }
 }
 
-fn submission_input(values: Value) -> SubmissionInput {
-    SubmissionInput::from_json(json!({ "contact": values }))
+fn submission_input(values: impl Into<Value>) -> SubmissionInput {
+    SubmissionInput::from_json(json!({ "contact": values.into() }))
 }
 
 #[allow(clippy::too_many_lines)]
