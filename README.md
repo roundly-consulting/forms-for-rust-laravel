@@ -30,14 +30,25 @@ uploads through the media library and approval reviews included. The Rust twin o
 Requires Rust 1.99 and Laravel Rust 0.2.
 
 ```bash
-cargo add forms-for-rust-laravel --features sqlite   # or postgres / mysql
+cargo add forms-for-rust-laravel
+cargo add media-library-for-rust-laravel
+cargo add approvals-for-rust-laravel    # submission reviews (FORMS_APPROVALS_ENABLED)
+cargo add attributes-for-rust-laravel   # AttributeValue, the stored answers
+cargo add package-toolkit-for-rust-laravel   # async_trait, for your own resolvers and autofills
 ```
 
-Register it next to the media library, which stores the uploads:
+The crate's `sqlite`, `postgres` and `mysql` features are for its standalone builds, tests and
+docs.rs only: your app's own `laravel-rust` driver feature (`database-postgres`, `database-mysql`
+or `database-sqlite`) completes the build.
+
+Register it next to the media library, which stores the uploads (and the approvals provider when
+reviews are on):
 
 ```rust
 builder.with_providers(|providers| {
     providers.add(MediaLibraryServiceProvider::default().model::<Submission>());
+    // Only with FORMS_APPROVALS_ENABLED=true (submission reviews)
+    providers.add(ApprovalsServiceProvider::new().approver::<User>().approvable::<FormSubmission>());
     providers.add(FormsServiceProvider::new());
 })
 ```
@@ -47,7 +58,8 @@ builder.with_providers(|providers| {
 Define a form once, with its groups (steps) and fields:
 
 ```rust
-use forms_for_rust_laravel::{SubmissionInput, Submit, forms};
+use forms_for_rust_laravel::{HasForms, SubmissionInput, Submit, forms};
+use serde_json::Map;
 
 let api = forms().await?;
 let form = api
