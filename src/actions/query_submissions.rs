@@ -1,6 +1,7 @@
 use std::collections::{HashMap, HashSet};
 
 use indexmap::IndexMap;
+use laravel::model::Model;
 
 use super::create_submission::parse_uuid;
 use crate::data::AssembledSubmission;
@@ -41,48 +42,38 @@ impl QuerySubmissions {
             filter &= Submission::uuid.eq(uuid);
         }
         if let Some(status) = query.status {
-            let uuids: Vec<_> = FormSubmission::query()
-                .filter(FormSubmission::status.eq(status) & FormSubmission::kept())
-                .get()
-                .await?
-                .into_iter()
-                .map(|aggregate| aggregate.uuid)
-                .collect();
-            if uuids.is_empty() {
-                return Ok(Vec::new());
-            }
-            filter &= Submission::uuid.is_in(uuids);
+            // A subquery scoped to the form (PHP's `whereHas`), never a list of every uuid in
+            // that status across all forms bound one parameter each.
+            filter &= Submission::uuid.is_in(
+                laravel::db::table(<FormSubmission as Model>::META.table)
+                    .select(["uuid"])
+                    .filter(
+                        FormSubmission::form_id.eq(query.form.id)
+                            & FormSubmission::status.eq(status)
+                            & FormSubmission::kept(),
+                    ),
+            );
         }
         let rows = Submission::query()
             .filter(filter)
             .order_by(Submission::id.asc())
             .get()
             .await?;
-        let field_ids: Vec<i64> = rows.iter().map(|row| row.field_id).collect();
-        let group_ids: Vec<i64> = rows.iter().map(|row| row.group_id).collect();
-        let fields: HashMap<i64, Field> = if field_ids.is_empty() {
-            HashMap::new()
-        } else {
-            Field::query()
-                .filter(Field::id.is_in(field_ids))
-                .get()
-                .await?
-                .into_iter()
-                .map(|field| (field.id, field))
-                .collect()
-        };
-        let groups: HashMap<i64, Group> = if group_ids.is_empty() {
-            HashMap::new()
-        } else {
-            Group::query()
-                .filter(Group::id.is_in(group_ids))
-                .get()
-                .await?
-                .into_iter()
-                .map(|group| (group.id, group))
-                .collect()
-        };
-        let shared = shared_keys(query.form.id).await?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        // The form's fields and groups (trashed ones too), read by the form: no parameter per
+        // row, which past ~65k rows would exceed the engine's bind limit.
+        let form_fields = Field::query().filter(Field::form_id.eq(query.form.id)).get().await?;
+        let shared = shared_keys(&form_fields);
+        let fields: HashMap<i64, Field> = form_fields.into_iter().map(|field| (field.id, field)).collect();
+        let groups: HashMap<i64, Group> = Group::query()
+            .filter(Group::form_id.eq(query.form.id))
+            .get()
+            .await?
+            .into_iter()
+            .map(|group| (group.id, group))
+            .collect();
         let mut by_uuid: IndexMap<String, Vec<&Submission>> = IndexMap::new();
         for row in &rows {
             by_uuid.entry(row.uuid.to_string()).or_default().push(row);
@@ -104,16 +95,16 @@ impl QuerySubmissions {
 }
 
 /// The field keys two of the form's groups share, deleted fields included.
-async fn shared_keys(form_id: i64) -> Result<HashSet<String>, FormsError> {
-    let mut groups_by_key: HashMap<String, HashSet<i64>> = HashMap::new();
-    for field in Field::query().filter(Field::form_id.eq(form_id)).get().await? {
-        groups_by_key.entry(field.key).or_default().insert(field.group_id);
+fn shared_keys(fields: &[Field]) -> HashSet<String> {
+    let mut groups_by_key: HashMap<&str, HashSet<i64>> = HashMap::new();
+    for field in fields {
+        groups_by_key.entry(&field.key).or_default().insert(field.group_id);
     }
-    Ok(groups_by_key
+    groups_by_key
         .into_iter()
         .filter(|(_, groups)| groups.len() > 1)
-        .map(|(key, _)| key)
-        .collect())
+        .map(|(key, _)| key.to_owned())
+        .collect()
 }
 
 fn assemble(

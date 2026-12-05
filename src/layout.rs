@@ -19,13 +19,16 @@ pub(crate) struct Layout {
 }
 
 impl Layout {
-    /// Loads `form`'s live groups and their live fields.
+    /// Loads `form`'s groups and the live fields of its live groups.
     pub(crate) async fn load(form: &Form) -> Result<Self, FormsError> {
-        let groups: Vec<Group> = Group::query()
-            .filter(Group::form_id.eq(form.id) & Group::kept())
-            .get()
-            .await?;
-        let ids: Vec<i64> = groups.iter().map(|group| group.id).collect();
+        // Trashed groups too: a field's path names its group even once the group is trashed
+        // (PHP's `Field::group()` is `withTrashed()`); only live groups' fields are laid out.
+        let groups: Vec<Group> = Group::query().filter(Group::form_id.eq(form.id)).get().await?;
+        let ids: Vec<i64> = groups
+            .iter()
+            .filter(|group| group.deleted_at.is_none())
+            .map(|group| group.id)
+            .collect();
         let mut fields: Vec<Field> = if ids.is_empty() {
             Vec::new()
         } else {

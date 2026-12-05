@@ -23,8 +23,12 @@ mod update_form;
 mod validate_field_types;
 mod validate_submission;
 
+use std::sync::{Arc, Mutex, PoisonError};
+
 use laravel::context::Context;
-use laravel::db::{self, Values, col};
+use laravel::db::{self, Condition, Values, col};
+
+use crate::models::Submission;
 use laravel::time::Timestamp;
 
 pub use create_form::CreateForm;
@@ -52,11 +56,59 @@ pub use validate_submission::ValidateSubmission;
 
 use crate::error::{FormsError, framework};
 
-/// Runs `work` in a transaction (a savepoint inside the caller's).
-pub(crate) async fn transaction<T>(work: impl AsyncFnOnce() -> Result<T, FormsError>) -> Result<T, FormsError> {
-    db::transaction(async move |_tx| work().await.map_err(framework))
-        .await
-        .map_err(FormsError::lift)
+/// Runs `work` in a transaction (a savepoint inside the caller's) and returns its value.
+///
+/// Work held until the commit (a host listener on a package model, a queued media variant) that
+/// fails after the commit doesn't undo the write: its error is reported and the committed value
+/// returned, so the caller carries on (dispatches `FormSubmitted`, say) and a retry never stores
+/// a second copy. PHP runs that work inside the transaction, so it never fails a stored write.
+pub(crate) async fn transaction<T>(work: impl AsyncFnOnce() -> Result<T, FormsError>) -> Result<T, FormsError>
+where
+    T: Clone + Send + 'static,
+{
+    let slot: Arc<Mutex<Option<T>>> = Arc::default();
+    let kept = Arc::clone(&slot);
+    let result = db::transaction(async move |_tx| {
+        let value = work().await.map_err(framework)?;
+        *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(value.clone());
+        Ok(value)
+    })
+    .await;
+    match result {
+        Ok(value) => Ok(value),
+        Err(error) if error.is::<db::AfterCommitError>() => {
+            let committed = slot.lock().unwrap_or_else(PoisonError::into_inner).take();
+            match committed {
+                Some(value) => {
+                    laravel::report(error);
+                    Ok(value)
+                }
+                None => Err(FormsError::lift(error)),
+            }
+        }
+        Err(error) => Err(FormsError::lift(error)),
+    }
+}
+
+/// Deletes for good the submission rows `filter` selects (trashed ones too), one model at a
+/// time, so each row's uploads go with it: the database cascade a form, group or field delete
+/// would otherwise leave to fires no model event, and files and media rows would stay behind.
+pub(crate) async fn purge_rows(filter: Condition) -> Result<(), FormsError> {
+    loop {
+        let rows = Submission::query()
+            .filter(filter.clone())
+            .order_by(Submission::id.asc())
+            .limit(500)
+            .get()
+            .await?;
+        if rows.is_empty() {
+            return Ok(());
+        }
+        for row in rows {
+            // The model event purges the row's uploads.
+            row.delete().await?;
+        }
+    }
 }
 
 /// Now: the application's clock (a test's frozen one), the system's outside an application.

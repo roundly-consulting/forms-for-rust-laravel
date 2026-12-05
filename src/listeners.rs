@@ -115,8 +115,9 @@ async fn sync(request: &ApprovalRequest) -> Result<(), FormsError> {
         ApprovalStatus::Rejected => SubmissionStatus::Rejected,
         ApprovalStatus::Pending | ApprovalStatus::Cancelled | ApprovalStatus::Expired => return Ok(()),
     };
+    // A trashed submission is left alone, as PHP's soft-delete scoped `subject` resolves null.
     let Some(submission) = FormSubmission::query()
-        .filter(FormSubmission::id.eq(id))
+        .filter(FormSubmission::id.eq(id) & FormSubmission::kept())
         .first()
         .await?
     else {
@@ -126,7 +127,9 @@ async fn sync(request: &ApprovalRequest) -> Result<(), FormsError> {
     if from == target || !from.can_transition_to(target) {
         return Ok(());
     }
-    let moved = update!(FormSubmission::query().filter(FormSubmission::id.eq(id) & FormSubmission::status.eq(from)) {
+    let moved = update!(FormSubmission::query().filter(
+        FormSubmission::id.eq(id) & FormSubmission::status.eq(from) & FormSubmission::kept()
+    ) {
         status: target,
     })
     .await?;
