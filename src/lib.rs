@@ -1,39 +1,82 @@
-//! Package Template for Laravel Rust.
+//! # Forms for Rust Laravel
 //!
-//! The public API comes in three layers that run the same code:
+//! Database-driven forms: forms, groups and fields defined in code or config, Laravel's
+//! validation rules and messages stored with each field, conditional fields, submissions (final,
+//! or drafts resumed and finalized later), uploads through the media library, typed answers read
+//! back, and reviews through the approvals engine. The Rust twin of `forms-for-laravel`: same
+//! tables, same rules, same messages, same JSON.
 //!
-//! - [`package_template()`]: the facade stand-in, resolving the [`PackageTemplateApi`] contract
-//!   from the container (a test can swap in [`PackageTemplateFake`]);
-//! - [`PackageTemplateManager`]: the contract's implementation, for dependency injection;
+//! - [`forms()`]: the [`FormsApi`] as registered in the container (the facade);
+//! - [`FormsManager`]: the contract's implementation, for dependency injection;
+//! - [`FormsFake`]: a recording double for host tests;
 //! - [`actions`]: the use cases themselves.
 //!
-//! Register [`PackageTemplateServiceProvider`] in your application:
+//! A host model that sends submissions implements [`HasForms`]:
 //!
-//! ```ignore
-//! Application::configure().with_providers(|providers| {
-//!     providers.add(package_template_for_rust_laravel::PackageTemplateServiceProvider);
-//! });
+//! ```no_run
+//! # use laravel::model::model;
+//! use forms_for_rust_laravel::HasForms;
+//!
+//! #[model]
+//! pub struct User {
+//!     pub id: i64,
+//! }
+//!
+//! impl HasForms for User {}
 //! ```
 
-use laravel::container::Inject;
-
 pub mod actions;
+mod builders;
+mod casts;
+mod commands;
 mod config;
 mod contract;
+pub mod data;
+mod enums;
+mod error;
+pub mod events;
 mod fake;
+mod handles;
+mod helper;
+mod input;
+mod layout;
+mod listeners;
 mod manager;
+mod media;
+pub mod models;
+mod php;
 mod provider;
+mod query;
+mod resolvers;
+mod resources;
+mod traits;
+mod validation;
 
-pub use config::PackageTemplateConfig;
-pub use contract::PackageTemplateApi;
-pub use fake::PackageTemplateFake;
-pub use manager::PackageTemplateManager;
-pub use provider::PackageTemplateServiceProvider;
+pub use builders::{FieldBuilder, FormBuilder, GroupBuilder, UpdateFormBuilder};
+pub use config::{FormsConfig, MediaVisibility};
+pub use contract::FormsApi;
+pub use data::{
+    AssembledSubmission, Draft, FieldAnswer, FieldDefinitionData, FormDefinitionData, GroupDefinitionData, OpenReview,
+    SubmissionData, SubmissionResult, Submit,
+};
+pub use enums::SubmissionStatus;
+pub use error::FormsError;
+pub use fake::{FormsFake, RecordedReview, RecordedSubmission};
+pub use handles::{PendingSubmissionReview, SubmissionHandle};
+pub use helper::forms;
+pub use input::{SubmissionInput, Upload};
+pub use manager::FormsManager;
+pub use models::{
+    Field, FieldFactory, Form, FormFactory, FormSubmission, FormSubmissionFactory, Group, GroupFactory, Submission,
+    SubmissionFactory,
+};
+pub use provider::FormsServiceProvider;
+pub use query::SubmissionQuery;
+pub use resolvers::{Autofill, DefaultResolver, FieldRegistry, FieldResolver, MediaFileResolver};
+pub use resources::{
+    AutofillResource, FieldResource, FormResource, GroupResource, OptionsResource, ValidationsResource,
+};
+pub use traits::HasForms;
 
-/// The translation namespace: `package-template::messages.greeting`.
-pub const NAMESPACE: &str = "package-template";
-
-/// The package's API, as registered in the container: the manager, or a fake in tests.
-pub async fn package_template() -> laravel::Result<Inject<dyn PackageTemplateApi>> {
-    laravel::resolve::<dyn PackageTemplateApi>().await
-}
+/// The translation namespace: `forms::messages.form_not_found`.
+pub const NAMESPACE: &str = "forms";

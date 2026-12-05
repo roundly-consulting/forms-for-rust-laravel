@@ -1,62 +1,74 @@
 //! The README's usage example, run as written.
 
-use std::sync::Arc;
+mod common;
 
+use attributes_for_rust_laravel::AttributeValue;
+use common::submitter;
+use forms_for_rust_laravel::{FormsError, HasForms, SubmissionInput, Submit, forms};
 use laravel::testing::prelude::*;
-use package_template_for_rust_laravel::{
-    PackageTemplateApi, PackageTemplateFake, PackageTemplateServiceProvider, package_template,
-};
-use package_toolkit_for_rust_laravel::locale;
+use serde_json::Map;
 
-fn create() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider).create()
-}
+#[laravel::test(app = common::create)]
+async fn the_readme_example_works(_app: Application) -> laravel::Result<()> {
+    let user = submitter().await?;
 
-fn create_repeating() -> Application {
-    testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "2")])
+    let api = forms().await?;
+    let form = api
+        .define("contact", "Contact us")
+        .public(true)
+        .group("details", "Your details", |group| {
+            group.field("name", "Name").rules(["required", "string"], Map::new());
+            group.field("email", "Email").email().required();
+        })
+        .group("message", "Message", |group| {
+            group.field("body", "Message").textarea().required();
+        })
         .create()
-}
+        .await?;
 
-#[laravel::test(app = create)]
-async fn the_readme_example_works(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada!");
+    let input = SubmissionInput::for_form(
+        "contact",
+        [
+            ("details.name", "Jane"),
+            ("details.email", "jane@example.com"),
+            ("message.body", "Hello!"),
+        ],
+    );
+    let input = api.validate(&form, &input).await?;
 
-    locale::set("sk");
-    assert_eq!(package_template().await?.greet("Ada").await?, "Ahoj, Ada!");
+    let result = api.submit(&form, Submit::new(input).by(user.as_sender())).await?;
+    assert_eq!(result.field_count, 3);
+
+    let answers = api.submissions(&form).latest().get().await?;
+    assert_eq!(answers[0].uuid, result.uuid);
+    assert_eq!(
+        answers[0].values["email"],
+        AttributeValue::String("jane@example.com".to_owned())
+    );
+    assert_eq!(answers[0].values["body"], AttributeValue::String("Hello!".to_owned()));
     Ok(())
 }
 
-#[laravel::test(app = create_repeating)]
-async fn the_greeting_repeats_as_configured(app: Application) -> laravel::Result<()> {
-    let _ = &app;
-    assert_eq!(package_template().await?.greet("Ada").await?, "Hello, Ada! Hello, Ada!");
+#[laravel::test(app = common::create)]
+async fn the_readme_validation_fails_with_the_messages(_app: Application) -> laravel::Result<()> {
+    let api = forms().await?;
+    let form = api
+        .define("contact", "Contact us")
+        .public(true)
+        .group("details", "Your details", |group| {
+            group.field("email", "Email").email().required();
+        })
+        .create()
+        .await?;
+    let input = SubmissionInput::for_form("contact", [("details.email", "nope")]);
+    match api.validate(&form, &input).await {
+        Err(FormsError::Invalid(invalid)) => {
+            assert_eq!(
+                invalid.errors()["contact.details.email"],
+                ["The Email field must be a valid email address."]
+            );
+        }
+        other => panic!("expected the messages, got {other:?}"),
+    }
     Ok(())
-}
-
-#[laravel::test(app = create)]
-async fn the_fake_records_calls(app: Application) -> laravel::Result<()> {
-    let fake = Arc::new(PackageTemplateFake::default());
-    app.swap_as(fake.clone() as Arc<dyn PackageTemplateApi>);
-    fake.assert_nothing_greeted();
-
-    assert_eq!(package_template().await?.greet("Ada").await?, "greeted Ada");
-    fake.assert_greeted("Ada");
-    assert_eq!(fake.greeted(), vec!["Ada".to_owned()]);
-    Ok(())
-}
-
-#[test]
-#[should_panic(expected = "wasn't greeted")]
-fn the_fake_fails_on_a_missing_call() {
-    PackageTemplateFake::default().assert_greeted("Ada");
-}
-
-#[test]
-#[should_panic(expected = "PACKAGE_TEMPLATE_REPEAT")]
-fn an_out_of_range_setting_stops_the_app() {
-    let _ = testing_for_rust_laravel::app::configure(env!("CARGO_MANIFEST_DIR"), PackageTemplateServiceProvider)
-        .with_envs([("PACKAGE_TEMPLATE_REPEAT", "9")])
-        .create();
 }
