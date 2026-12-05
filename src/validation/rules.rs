@@ -554,11 +554,24 @@ impl Validator {
         !required(self.item(path))
     }
 
-    /// `getDateTime`: a value `Date::parse` reads.
+    /// `getDateTime`: a value `Date::parse` reads. Carbon reads a number (not numeric text) as
+    /// a Unix timestamp, fractions as microseconds: `1800000000` is 2027-01-15T08:00:00Z.
     fn date_of(item: Item<'_>) -> Option<laravel::time::Timestamp> {
         match item {
             Item::Value(Value::String(text)) => dates::parse(text),
-            Item::Value(number @ Value::Number(_)) => dates::parse(&php::string(number)),
+            Item::Value(Value::Number(number)) => number.as_i64().map_or_else(
+                || {
+                    let micros = (number.as_f64()? * 1_000_000.0).round();
+                    if !micros.is_finite() || micros.abs() > 9.0e18 {
+                        return None;
+                    }
+                    // Finite and in range, so the cast is exact to the microsecond.
+                    #[allow(clippy::cast_possible_truncation)]
+                    let micros = micros as i64;
+                    laravel::time::Timestamp::from_microsecond(micros).ok()
+                },
+                |seconds| laravel::time::Timestamp::from_second(seconds).ok(),
+            ),
             _ => None,
         }
     }

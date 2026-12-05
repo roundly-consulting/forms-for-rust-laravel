@@ -1,0 +1,243 @@
+{
+ "note": "Laravel's validator on PHP 8.5 (forms-for-laravel vendor), 2026-12-05: date comparisons with and without date_format.",
+ "cases": [
+  {
+   "name": "A",
+   "fields": {
+    "a": [
+     "date_format:d/m/Y",
+     "after:01/01/2024"
+    ]
+   },
+   "payload": {
+    "a": "02/01/2024"
+   },
+   "php": "pass"
+  },
+  {
+   "name": "B",
+   "fields": {
+    "a": [
+     "date_format:d/m/Y",
+     "after:01/01/2024"
+    ]
+   },
+   "payload": {
+    "a": "31/12/2023"
+   },
+   "php": "fail"
+  },
+  {
+   "name": "C",
+   "fields": {
+    "a": [
+     "date_format:d/m/Y",
+     "after:f.g1.b"
+    ],
+    "b": [
+     "date_format:Y-m-d"
+    ]
+   },
+   "payload": {
+    "a": "02/05/2024",
+    "b": "2024-05-01"
+   },
+   "php": "pass"
+  },
+  {
+   "name": "D",
+   "fields": {
+    "a": [
+     "date_format:d/m/Y",
+     "after:f.g1.b"
+    ],
+    "b": [
+     "date_format:Y-m-d"
+    ]
+   },
+   "payload": {
+    "a": "30/04/2024",
+    "b": "2024-05-01"
+   },
+   "php": "fail"
+  },
+  {
+   "name": "E",
+   "fields": {
+    "a": [
+     "date_format:d/m/Y",
+     "after:f.g1.b"
+    ],
+    "b": []
+   },
+   "payload": {
+    "a": "02/05/2024"
+   },
+   "php": "pass"
+  },
+  {
+   "name": "F",
+   "fields": {
+    "a": [
+     "date_format:d/m/Y",
+     "before_or_equal:f.g1.b"
+    ],
+    "b": []
+   },
+   "payload": {
+    "a": "01/05/2024",
+    "b": "2024-05-01"
+   },
+   "php": "pass"
+  },
+  {
+   "name": "G",
+   "fields": {
+    "a": [
+     "after:2024-01-01"
+    ]
+   },
+   "payload": {
+    "a": [
+     1
+    ]
+   },
+   "php": "fail"
+  },
+  {
+   "name": "H",
+   "fields": {
+    "a": [
+     "after:nonsense"
+    ]
+   },
+   "payload": {
+    "a": "2024-01-01"
+   },
+   "php": "pass"
+  },
+  {
+   "name": "I",
+   "fields": {
+    "a": [
+     "before:nonsense"
+    ]
+   },
+   "payload": {
+    "a": "2024-01-01"
+   },
+   "php": "fail"
+  },
+  {
+   "name": "J",
+   "fields": {
+    "a": [
+     "after:2024-01-01"
+    ]
+   },
+   "payload": {
+    "a": "garbage"
+   },
+   "php": "fail"
+  },
+  {
+   "name": "K",
+   "fields": {
+    "a": [
+     "before:2024-01-01"
+    ]
+   },
+   "payload": {
+    "a": "garbage"
+   },
+   "php": "pass"
+  },
+  {
+   "name": "L",
+   "fields": {
+    "a": [
+     "before_or_equal:nonsense"
+    ]
+   },
+   "payload": {
+    "a": "garbage"
+   },
+   "php": "pass"
+  },
+  {
+   "name": "M",
+   "fields": {
+    "a": [
+     "date_format:d/m/Y",
+     "after:f.g1.b"
+    ],
+    "b": []
+   },
+   "payload": {
+    "a": "bad",
+    "b": "2024-05-01"
+   },
+   "php": "fail"
+  },
+  {
+   "name": "N",
+   "fields": {
+    "a": [
+     "after:1700000000"
+    ]
+   },
+   "payload": {
+    "a": 1800000000
+   },
+   "php": "pass"
+  },
+  {
+   "name": "O",
+   "fields": {
+    "a": [
+     "before:2030-01-01"
+    ]
+   },
+   "payload": {
+    "a": 1800000000
+   },
+   "php": "pass"
+  },
+  {
+   "name": "P",
+   "fields": {
+    "a": [
+     "before:2026-01-01"
+    ]
+   },
+   "payload": {
+    "a": 1800000000
+   },
+   "php": "fail"
+  },
+  {
+   "name": "Q",
+   "fields": {
+    "a": [
+     "after:1970-01-01 00:00:01"
+    ]
+   },
+   "payload": {
+    "a": 1.5
+   },
+   "php": "fail"
+  },
+  {
+   "name": "R",
+   "fields": {
+    "a": [
+     "after:1970-01-01 00:00:02"
+    ]
+   },
+   "payload": {
+    "a": 1.5
+   },
+   "php": "fail"
+  }
+ ]
+}
