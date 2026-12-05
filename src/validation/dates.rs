@@ -28,20 +28,23 @@ impl Moment {
 fn rolled(year: i64, month: i64, day: i64, hour: i64, minute: i64, second: i64, micro: i64) -> Option<DateTime> {
     let year = i16::try_from(year).ok()?;
     let start = Date::new(year, 1, 1).ok()?;
+    let span = laravel::time::Span::new;
     let date = start
-        .checked_add((month - 1).months())
+        .checked_add(span().try_months(month.checked_sub(1)?).ok()?)
         .ok()?
-        .checked_add((day - 1).days())
+        .checked_add(span().try_days(day.checked_sub(1)?).ok()?)
         .ok()?;
     let midnight = date.to_datetime(Time::midnight());
     midnight
         .checked_add(
-            hour.hours()
-                .checked_add(minute.minutes())
+            span()
+                .try_hours(hour)
                 .ok()?
-                .checked_add(second.seconds())
+                .checked_add(span().try_minutes(minute).ok()?)
                 .ok()?
-                .checked_add(micro.microseconds())
+                .checked_add(span().try_seconds(second).ok()?)
+                .ok()?
+                .checked_add(span().try_microseconds(micro).ok()?)
                 .ok()?,
         )
         .ok()
@@ -211,19 +214,23 @@ fn parse_absolute(text: &str) -> Option<Pieces> {
     (rest.is_empty() && (pieces.date.is_some() || pieces.time.is_some())).then_some(pieces)
 }
 
+/// `amount` of `unit` as a span; `None` past what a span holds (`20000 years`), which PHP's
+/// `strtotime` answers `false` for too.
 fn unit_span(amount: i64, unit: &str) -> Option<laravel::time::Span> {
     let unit = unit.strip_suffix('s').unwrap_or(unit);
-    Some(match unit {
-        "sec" | "second" => amount.seconds(),
-        "min" | "minute" => amount.minutes(),
-        "hour" => amount.hours(),
-        "day" => amount.days(),
-        "week" => amount.weeks(),
-        "fortnight" => (amount * 2).weeks(),
-        "month" => amount.months(),
-        "year" => amount.years(),
+    let span = laravel::time::Span::new();
+    match unit {
+        "sec" | "second" => span.try_seconds(amount),
+        "min" | "minute" => span.try_minutes(amount),
+        "hour" => span.try_hours(amount),
+        "day" => span.try_days(amount),
+        "week" => span.try_weeks(amount),
+        "fortnight" => span.try_weeks(amount.checked_mul(2)?),
+        "month" => span.try_months(amount),
+        "year" => span.try_years(amount),
         _ => return None,
-    })
+    }
+    .ok()
 }
 
 fn parse_relative(text: &str, now: DateTime) -> Option<DateTime> {
@@ -735,6 +742,21 @@ mod tests {
         assert!(at("2 weeks ago").is_some_and(|value| (now - value - 14 * 86_400).abs() < 5));
         assert!(at("-1 fortnight +3days").is_some());
         assert!(at("10:30").is_some());
+    }
+
+    #[test]
+    fn huge_relative_amounts_are_no_date_not_a_panic() {
+        for text in [
+            "20000 years",
+            "999999999999 seconds",
+            "9223372036854775807 fortnights",
+            "8000000 days",
+            "240000 months",
+            "+20000 years ago",
+        ] {
+            assert_eq!(at(text), None, "{text}");
+            assert!(!is_valid_date(text), "{text}");
+        }
     }
 
     #[test]
