@@ -63,7 +63,7 @@ pub enum FormsError {
     },
 
     /// `ReviewsDisabledException`: `FORMS_APPROVALS_ENABLED` is off.
-    #[error("{}", translation::trans("forms::messages.reviews_disabled"))]
+    #[error("{}", translation::trans_with("forms::messages.reviews_disabled", &[("setting", "FORMS_APPROVALS_ENABLED")]))]
     #[status(409)]
     ReviewsDisabled,
 

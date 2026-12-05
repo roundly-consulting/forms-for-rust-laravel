@@ -718,7 +718,11 @@ async fn the_wire_scenario_matches_php(app: Application) -> laravel::Result<()> 
             "draft_not_found": message(api.finalize("not-a-uuid", false).await),
             "submission_not_found": message(api.submission("0193e6a4-0000-7000-8000-00000000ffff").model().await),
             "unresolvable_field": message(registry.resolver("odd").map(|_| ())),
-            "reviews_disabled": FormsError::ReviewsDisabled.to_string(),
+            // The Rust message names the env setting; the template is the PHP twin's.
+            "reviews_disabled": translation::trans_with(
+                "forms::messages.reviews_disabled",
+                &[("setting", "forms.approvals.enabled")],
+            ),
             "submission_not_reviewable": message(api.review(&draft_aggregate).requiring([r(&decider)]).open().await),
             "submission_review_without_reviewers": message(api.submission(&submitted.uuid).review().await?.open().await),
             "invalid_field_value": translation::trans_with(

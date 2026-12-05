@@ -90,7 +90,7 @@ pub struct FormsConfig {
     pub approvals_enabled: bool,
 
     /// Declared forms `forms:sync` writes (`FORMS_DEFINITIONS`, a JSON array of the PHP twin's
-    /// definition arrays). Providers may add typed ones too.
+    /// definition arrays). Typed definitions go to `forms().sync(Some(definitions))` instead.
     #[env("FORMS_DEFINITIONS", default = "")]
     pub definitions: String,
 }
