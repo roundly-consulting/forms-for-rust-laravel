@@ -78,5 +78,13 @@ pub use resources::{
 };
 pub use traits::HasForms;
 
+// Hosts read the typed answers (`AttributeValue`), pass senders and reviewers (`ModelRef`),
+// implement resolvers and autofills (`async_trait`) and read status labels (`Helpers`) without
+// adding the attributes, toolkit or enums crates themselves.
+pub use attributes_for_rust_laravel::{AttributeType, AttributeValue};
+pub use enums_for_rust_laravel::Helpers;
+pub use package_toolkit_for_rust_laravel::async_trait;
+pub use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+
 /// The translation namespace: `forms::messages.form_not_found`.
 pub const NAMESPACE: &str = "forms";

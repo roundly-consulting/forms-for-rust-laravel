@@ -5,14 +5,12 @@ mod common;
 
 use std::sync::Arc;
 
-use attributes_for_rust_laravel::{AttributeType, AttributeValue};
+// Hosts reach every type they need through the crate's re-exports.
 use forms_for_rust_laravel::{
-    Field, FieldResolver, FormsConfig, FormsError, FormsServiceProvider, MediaVisibility, SubmissionInput, Submit,
-    forms,
+    AttributeType, AttributeValue, Field, FieldResolver, FormsConfig, FormsError, FormsServiceProvider, Helpers,
+    MediaVisibility, ModelRef, SubmissionInput, SubmissionStatus, Submit, async_trait, forms,
 };
 use laravel::testing::prelude::*;
-use package_toolkit_for_rust_laravel::async_trait;
-use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Value, json};
 
 async fn boot_error(envs: &[(&str, &str)]) -> String {
@@ -86,6 +84,13 @@ async fn reviews_need_the_approvals_provider() {
         .err()
         .map_or_default(|error| error.to_string());
     assert!(error.contains("FORMS_APPROVALS_ENABLED"), "{error}");
+}
+
+#[tokio::test]
+async fn outside_an_application_the_api_is_an_error_not_a_panic() {
+    let error = forms().await.err().map_or_else(String::new, |error| error.to_string());
+    assert!(error.contains("needs a running Laravel Rust application"), "{error}");
+    assert_ne!(SubmissionStatus::Draft.label(), "");
 }
 
 #[test]
