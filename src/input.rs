@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::Arc;
 
+use laravel::hash::PasswordHash;
 use laravel::http::UploadedFile;
 use serde_json::{Map, Value};
 
@@ -81,6 +82,7 @@ impl Upload {
 pub struct SubmissionInput {
     values: Map<String, Value>,
     uploads: BTreeMap<String, Upload>,
+    current_password: Option<PasswordHash>,
 }
 
 impl SubmissionInput {
@@ -99,6 +101,7 @@ impl SubmissionInput {
                 _ => Map::new(),
             },
             uploads: BTreeMap::new(),
+            current_password: None,
         }
     }
 
@@ -123,6 +126,21 @@ impl SubmissionInput {
     pub fn with_upload(mut self, path: impl Into<String>, upload: Upload) -> Self {
         self.uploads.insert(path.into(), upload);
         self
+    }
+
+    /// The logged-in sender's password hash (`auth_password()` of the request's user), which the
+    /// `current_password` rule checks a value against (PHP reads the guard's user). Without it,
+    /// `current_password` fails, as it does for a guest in PHP.
+    #[must_use]
+    pub fn with_current_password(mut self, hash: impl Into<PasswordHash>) -> Self {
+        self.current_password = Some(hash.into());
+        self
+    }
+
+    /// The password hash `current_password` checks against.
+    #[must_use]
+    pub const fn current_password(&self) -> Option<&PasswordHash> {
+        self.current_password.as_ref()
     }
 
     /// The values.
@@ -160,6 +178,10 @@ impl SubmissionInput {
         all
     }
 
+    pub(crate) fn remove_upload(&mut self, path: &str) {
+        self.uploads.remove(path);
+    }
+
     pub(crate) fn insert_value(&mut self, path: &str, value: Value) {
         let mut root = Value::Object(std::mem::take(&mut self.values));
         set(&mut root, path, value);
@@ -169,11 +191,10 @@ impl SubmissionInput {
     }
 }
 
-/// `data_get($values, $path)` over JSON: object keys, list indexes.
+/// `data_get($values, $path)` over JSON: object keys, list indexes. A literal dotted key
+/// (`{"form.group.field": …}`) is never read, as neither `data_get` nor the validator (which
+/// escapes dots in data keys) reads one: visibility, validation and storage see the same value.
 pub(crate) fn get<'a>(values: &'a Map<String, Value>, path: &str) -> Option<&'a Value> {
-    if let Some(value) = values.get(path) {
-        return Some(value);
-    }
     let mut segments = path.split('.');
     let mut current = values.get(segments.next()?)?;
     for segment in segments {
@@ -301,7 +322,8 @@ mod tests {
         assert_eq!(scalar, json!({"a": 1}));
         let map = json!({"a.b": 1, "l": [0, {"x": 2}]});
         let map = map.as_object().unwrap();
-        assert_eq!(get(map, "a.b"), Some(&json!(1)));
+        // A literal dotted key is not read (PHP's `data_get`).
+        assert_eq!(get(map, "a.b"), None);
         assert_eq!(get(map, "l.1.x"), Some(&json!(2)));
         assert_eq!(get(map, "l.x"), None);
         assert_eq!(get(map, "a.b.c"), None);

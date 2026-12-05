@@ -68,7 +68,17 @@ impl ValidateSubmission {
             attributes.insert(path.clone(), field.name.clone());
             rules.insert(path, field.rules());
         }
-        let validated = Validator::new(input, rules, messages, attributes).validate().await?;
+        // A field whose resolver stores the value, not an upload, is validated on that value:
+        // an upload sent at its path would otherwise be measured (`max`, `size`, `required`)
+        // in its place while the plain value is stored (PHP's `all()` lets files win too).
+        let mut checked = input.clone();
+        for field in &layout.fields {
+            let path = layout.path(field);
+            if input.file(&path).is_some() && !field.resolver().await?.attaches_uploads() {
+                checked.remove_upload(&path);
+            }
+        }
+        let validated = Validator::new(&checked, rules, messages, attributes).validate().await?;
         self.types.execute(layout, input).await?;
         Ok(validated)
     }
