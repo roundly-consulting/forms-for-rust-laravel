@@ -64,43 +64,14 @@ fn convert(kind: AttributeType, value: &Value) -> Option<AttributeValue> {
             _ => None,
         },
         AttributeType::DateTime => match value {
-            Value::String(text) if !php::trim(text).is_empty() => exponent_date(text)
-                .or_else(|| AttributeValue::String(text.clone()).date())
+            // attributes-for-rust-laravel reads dates as `Carbon::parse` does, exponent numbers
+            // (`1e3`) included, so both twins share one reading.
+            Value::String(text) if !php::trim(text).is_empty() => AttributeValue::String(text.clone())
+                .date()
                 .map(AttributeValue::DateTime),
             _ => None,
         },
     }
-}
-
-/// `Carbon::parse` of a numeric string with an exponent (`1e3`): Carbon reads a numeric string
-/// as `@<string>`, and PHP's parser takes `@1` as the timestamp and the exponent's digits as
-/// seconds added in the timestamp's direction, its own sign ignored (`1e3` and `1e-3` are
-/// 00:00:04, `-1e3` is 23:59:56 the day before).
-fn exponent_date(text: &str) -> Option<laravel::time::ZonedDateTime> {
-    if !php::is_numeric_str(text) {
-        return None;
-    }
-    let number = text
-        .trim_start_matches([' ', '\t', '\n', '\r', '\x0B', '\x0C'])
-        .trim_end();
-    let (mantissa, exponent) = number.split_once(['e', 'E'])?;
-    let seconds: f64 = mantissa.parse().ok()?;
-    let added: f64 = exponent.trim_start_matches(['+', '-']).parse::<u32>().ok()?.into();
-    let total = if mantissa.starts_with('-') {
-        seconds - added
-    } else {
-        seconds + added
-    };
-    let micros = (total * 1_000_000.0).round();
-    if !micros.is_finite() || micros.abs() > 9.0e18 {
-        return None;
-    }
-    // Finite and in range, so the cast is exact to the microsecond.
-    #[allow(clippy::cast_possible_truncation)]
-    let micros = micros as i64;
-    laravel::time::Timestamp::from_microsecond(micros)
-        .ok()
-        .map(|instant| instant.to_zoned_datetime(laravel::time::tz::TimeZone::UTC))
 }
 
 #[cfg(test)]
