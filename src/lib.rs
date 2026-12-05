@@ -62,7 +62,7 @@ pub use data::{
 pub use enums::SubmissionStatus;
 pub use error::FormsError;
 pub use fake::{FormsFake, RecordedReview, RecordedSubmission};
-pub use handles::{PendingSubmissionReview, SubmissionHandle};
+pub use handles::{PendingSubmissionReview, SubmissionHandle, SubmissionTarget};
 pub use helper::forms;
 pub use input::{SubmissionInput, Upload};
 pub use manager::FormsManager;

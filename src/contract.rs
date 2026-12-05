@@ -6,7 +6,7 @@ use package_toolkit_for_rust_laravel::async_trait;
 use crate::builders::{FormBuilder, UpdateFormBuilder};
 use crate::data::{AssembledSubmission, Draft, FieldAnswer, FormDefinitionData, OpenReview, SubmissionResult, Submit};
 use crate::error::FormsError;
-use crate::handles::{PendingSubmissionReview, SubmissionHandle};
+use crate::handles::{PendingSubmissionReview, SubmissionHandle, SubmissionTarget};
 use crate::input::SubmissionInput;
 use crate::models::{Field, Form, FormSubmission, Group, Submission};
 use crate::query::SubmissionQuery;
@@ -58,16 +58,6 @@ pub trait FormsApi: Send + Sync {
     /// Runs a submissions query.
     async fn query_submissions(&self, query: &SubmissionQuery) -> Result<Vec<AssembledSubmission>, FormsError>;
 
-    /// One submission's handle.
-    fn submission(&self, uuid: &str) -> SubmissionHandle {
-        SubmissionHandle::new(uuid)
-    }
-
-    /// Sets up a submission's review.
-    fn review(&self, submission: &FormSubmission) -> PendingSubmissionReview {
-        PendingSubmissionReview::new(submission.clone())
-    }
-
     /// Writes one field's answer straight to a final submission.
     async fn create_submission(&self, field: &Field, answer: FieldAnswer) -> Result<Submission, FormsError>;
 
@@ -102,4 +92,19 @@ pub trait FormsApi: Send + Sync {
 
     /// Restores a softly deleted submission and its rows.
     async fn restore_submission(&self, submission: &FormSubmission) -> Result<FormSubmission, FormsError>;
+}
+
+impl dyn FormsApi {
+    /// One submission's handle, by the uuid `submit()` / `draft()` returned or by its model (the
+    /// PHP `Forms::submission(string|FormSubmission)`).
+    pub fn submission(&self, submission: impl Into<SubmissionTarget>) -> SubmissionHandle {
+        SubmissionHandle::from(submission.into())
+    }
+
+    /// Sets up a submission's review, by its model or its uuid (the PHP
+    /// `Forms::review(string|FormSubmission)`). A uuid is looked up when the review opens, which
+    /// gives [`FormsError::SubmissionNotFound`] for one that names no submission.
+    pub fn review(&self, submission: impl Into<SubmissionTarget>) -> PendingSubmissionReview {
+        PendingSubmissionReview::of(submission.into())
+    }
 }

@@ -10,6 +10,55 @@ use crate::helper::api;
 use crate::models::{Form, FormSubmission};
 use crate::query::SubmissionQuery;
 
+/// A submission named by its uuid or given as its model: what
+/// [`submission`](crate::FormsApi) and [`review`](crate::FormsApi) take.
+#[derive(Debug, Clone)]
+pub enum SubmissionTarget {
+    /// The uuid `submit()` / `draft()` returned.
+    Uuid(String),
+    /// The whole submission.
+    Model(Box<FormSubmission>),
+}
+
+impl From<&str> for SubmissionTarget {
+    fn from(uuid: &str) -> Self {
+        Self::Uuid(uuid.to_owned())
+    }
+}
+
+impl From<String> for SubmissionTarget {
+    fn from(uuid: String) -> Self {
+        Self::Uuid(uuid)
+    }
+}
+
+impl From<&String> for SubmissionTarget {
+    fn from(uuid: &String) -> Self {
+        Self::Uuid(uuid.clone())
+    }
+}
+
+impl From<FormSubmission> for SubmissionTarget {
+    fn from(model: FormSubmission) -> Self {
+        Self::Model(Box::new(model))
+    }
+}
+
+impl From<&FormSubmission> for SubmissionTarget {
+    fn from(model: &FormSubmission) -> Self {
+        Self::Model(Box::new(model.clone()))
+    }
+}
+
+impl From<SubmissionTarget> for SubmissionHandle {
+    fn from(target: SubmissionTarget) -> Self {
+        match target {
+            SubmissionTarget::Uuid(uuid) => Self::new(uuid),
+            SubmissionTarget::Model(model) => Self::of(*model),
+        }
+    }
+}
+
 /// A submission by uuid: read it, finalize it, review it.
 #[derive(Debug, Clone)]
 pub struct SubmissionHandle {
@@ -103,7 +152,7 @@ impl SubmissionHandle {
 /// then [`open`](Self::open) it.
 #[derive(Debug, Clone)]
 pub struct PendingSubmissionReview {
-    submission: FormSubmission,
+    submission: SubmissionTarget,
     review: OpenReview,
 }
 
@@ -111,8 +160,14 @@ impl PendingSubmissionReview {
     /// A unanimous review of `submission`, without reviewers yet.
     #[must_use]
     pub fn new(submission: FormSubmission) -> Self {
+        Self::of(submission.into())
+    }
+
+    /// A unanimous review of the submission `target` names, looked up when it opens.
+    #[must_use]
+    pub fn of(target: SubmissionTarget) -> Self {
         Self {
-            submission,
+            submission: target,
             review: OpenReview::default(),
         }
     }
@@ -163,8 +218,14 @@ impl PendingSubmissionReview {
     ///
     /// # Errors
     ///
-    /// As [`FormsApi::open_review`](crate::FormsApi::open_review).
+    /// [`FormsError::SubmissionNotFound`] for a uuid that names no submission, or as
+    /// [`FormsApi::open_review`](crate::FormsApi::open_review).
     pub async fn open(self) -> Result<ApprovalRequest, FormsError> {
-        api().await?.open_review(&self.submission, self.review).await
+        let api = api().await?;
+        let submission = match self.submission {
+            SubmissionTarget::Model(model) => *model,
+            SubmissionTarget::Uuid(uuid) => api.find_submission(&uuid).await?,
+        };
+        api.open_review(&submission, self.review).await
     }
 }
