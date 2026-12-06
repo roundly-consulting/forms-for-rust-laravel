@@ -107,7 +107,8 @@ async fn sync(request: &ApprovalRequest) -> Result<(), FormsError> {
     if subject.kind != <FormSubmission as Model>::META.morph {
         return Ok(());
     }
-    let Some(id) = crate::models::integer_key(&subject) else {
+    // The form submission's own id, an integer.
+    let Some(id) = subject.int_key() else {
         return Ok(());
     };
     let target = match request.status {

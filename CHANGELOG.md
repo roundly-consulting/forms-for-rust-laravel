@@ -22,6 +22,9 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 - `AttributeType`, `AttributeValue`, `ModelRef`, `RefKey`, `async_trait` and the enums' `Helpers`
   are re-exported at the crate root, so hosts don't add the attributes, toolkit or enums crates.
 - CI runs the doctests.
+- UUID and ULID sender keys, PHP's `forms.key_type`, as the `uuid-keys` / `ulid-keys` build
+  features (`HostKey`); `FORMS_KEY_TYPE` must name the type the build stores, or the boot stops.
+  CI runs both builds on SQLite and PostgreSQL.
 
 ### Changed
 

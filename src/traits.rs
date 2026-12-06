@@ -10,10 +10,11 @@ use crate::data::{Draft, SubmissionResult, Submit};
 use crate::error::FormsError;
 use crate::helper::api;
 use crate::input::SubmissionInput;
+use crate::keys::HostKey;
 use crate::models::{Form, Submission};
 
 /// A host model that sends submissions. Its calls go through the API, so a fake sees them.
-pub trait HasForms: Model<Key = i64> + Send + Sync + 'static {
+pub trait HasForms: Model<Key = HostKey> + Send + Sync + 'static {
     /// The model as a sender reference.
     fn as_sender(&self) -> ModelRef {
         ModelRef::new(Self::META.morph, *Self::META.key.get(self))

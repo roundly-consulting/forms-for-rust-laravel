@@ -4,12 +4,13 @@ use approvals_for_rust_laravel::ApprovalRule;
 use attributes_for_rust_laravel::AttributeValue;
 use indexmap::IndexMap;
 use laravel::time::Timestamp;
-use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::{Map, Value};
 
 use crate::enums::SubmissionStatus;
 use crate::error::FormsError;
 use crate::input::SubmissionInput;
+use crate::keys::HostKey;
 use crate::models::Field;
 use crate::php;
 
@@ -344,7 +345,7 @@ pub struct AssembledSubmission {
     /// The values, typed by their field types.
     pub values: IndexMap<String, AttributeValue>,
     /// The sender's key.
-    pub sender_id: Option<i64>,
+    pub sender_id: Option<HostKey>,
     /// The sender's morph name.
     pub sender_type: Option<String>,
     /// When it was submitted (its first row's creation).
@@ -364,10 +365,7 @@ impl AssembledSubmission {
     /// The sender.
     #[must_use]
     pub fn sender(&self) -> Option<ModelRef> {
-        match (&self.sender_type, self.sender_id) {
-            (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), RefKey::Int(id))),
-            _ => None,
-        }
+        crate::models::sender_of(self.sender_type.as_ref(), self.sender_id.as_ref())
     }
 }
 
@@ -637,18 +635,24 @@ mod tests {
         );
         assert!(definition.is_public);
         assert_eq!(definition.groups[0].fields[0].field_type, "text");
+        #[cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
+        let sender: HostKey = 3;
+        #[cfg(feature = "uuid-keys")]
+        let sender = laravel::str::uuid7();
+        #[cfg(feature = "ulid-keys")]
+        let sender = laravel::str::ulid();
         let assembled = AssembledSubmission {
             uuid: "u".to_owned(),
             values: IndexMap::from([
                 ("a".to_owned(), AttributeValue::Null),
                 ("b".to_owned(), AttributeValue::Int(1)),
             ]),
-            sender_id: Some(3),
+            sender_id: Some(sender),
             sender_type: Some("user".to_owned()),
             submitted_at: None,
         };
         assert_eq!(assembled.value("a", AttributeValue::Int(9)), AttributeValue::Int(9));
         assert_eq!(assembled.value("b", AttributeValue::Null), AttributeValue::Int(1));
-        assert_eq!(assembled.sender(), Some(ModelRef::new("user", 3)));
+        assert_eq!(assembled.sender(), Some(ModelRef::new("user", sender)));
     }
 }

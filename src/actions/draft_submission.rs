@@ -7,8 +7,9 @@ use super::{CreateFormSubmission, CreateSubmission, now, transaction};
 use crate::data::{Draft, SubmissionData, SubmissionResult};
 use crate::enums::SubmissionStatus;
 use crate::error::FormsError;
+use crate::keys::HostKey;
 use crate::layout::Layout;
-use crate::models::{Form, FormSubmission, Submission, integer_key};
+use crate::models::{Form, FormSubmission, Submission, sender_key};
 
 /// Stores a draft, or replaces one (the PHP `DraftSubmissionAction`): one row per live field,
 /// visible or not, each upload attached to its row. A resumed draft must be the same form's
@@ -120,8 +121,8 @@ async fn guard_resumable(form: &Form, uuid: Uuid, given: &str, sender: Option<&M
 }
 
 /// Whether the stored sender columns name `sender` (both empty for an anonymous draft).
-fn sent_by(kind: Option<&str>, id: Option<i64>, sender: Option<&ModelRef>) -> bool {
-    let key = sender.and_then(integer_key);
+fn sent_by(kind: Option<&str>, id: Option<HostKey>, sender: Option<&ModelRef>) -> bool {
+    let key = sender.and_then(sender_key);
     kind == sender.map(|sender| sender.kind.as_str())
         && match id {
             None => key.is_none(),
@@ -146,6 +147,7 @@ async fn clear_existing_draft(uuid: Uuid) -> Result<(), FormsError> {
 mod tests {
     use super::*;
 
+    #[cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
     #[test]
     fn matches_senders() {
         let ada = ModelRef::new("user", 5);
@@ -156,5 +158,26 @@ mod tests {
         assert!(!sent_by(None, None, Some(&ada)));
         assert!(sent_by(None, None, None));
         assert!(!sent_by(Some("user"), Some(5), None));
+    }
+
+    #[cfg(any(feature = "uuid-keys", feature = "ulid-keys"))]
+    #[test]
+    fn matches_string_keyed_senders() {
+        #[cfg(feature = "uuid-keys")]
+        let (id, other) = (laravel::str::uuid7(), laravel::str::uuid7());
+        #[cfg(feature = "ulid-keys")]
+        let (id, other) = (laravel::str::ulid(), laravel::str::ulid());
+        let ada = ModelRef::new("user", id);
+        assert!(sent_by(Some("user"), Some(id), Some(&ada)));
+        // Another case of the same key, or an integer, is another sender.
+        let recased = if cfg!(feature = "uuid-keys") {
+            id.to_string().to_uppercase()
+        } else {
+            id.to_string().to_lowercase()
+        };
+        assert!(!sent_by(Some("user"), Some(id), Some(&ModelRef::new("user", recased))));
+        assert!(!sent_by(Some("user"), Some(id), Some(&ModelRef::new("user", 5))));
+        assert!(!sent_by(Some("user"), Some(other), Some(&ada)));
+        assert!(!sent_by(Some("user"), Some(id), None));
     }
 }

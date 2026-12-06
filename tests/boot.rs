@@ -35,7 +35,7 @@ async fn the_test_application_boots() {
 #[laravel::test]
 async fn a_bad_setting_stops_the_boot_naming_it() {
     for (key, value, named) in [
-        ("FORMS_KEY_TYPE", "uuid", "forms.key_type"),
+        ("FORMS_KEY_TYPE", "int", "forms.key_type"),
         ("FORMS_FIELD_TYPES", "number", "forms.field_types"),
         ("FORMS_FIELD_TYPES", "number=money", "forms.field_types.number"),
         ("FORMS_MEDIA_VISIBILITY", "secret", "forms.media.visibility"),
@@ -59,6 +59,7 @@ async fn a_bad_setting_stops_the_boot_naming_it() {
 async fn submissions_must_be_registered_with_the_media_library() {
     let error = testing_for_rust_laravel::app::configure(common::DIR, FormsServiceProvider::new())
         .with_envs(common::database())
+        .with_env("FORMS_KEY_TYPE", forms_for_rust_laravel::host_key_type())
         .create()
         .boot()
         .await
@@ -77,6 +78,7 @@ async fn reviews_need_the_approvals_provider() {
             );
         })
         .with_envs(common::database())
+        .with_env("FORMS_KEY_TYPE", forms_for_rust_laravel::host_key_type())
         .with_env("FORMS_APPROVALS_ENABLED", "true")
         .create()
         .boot()
@@ -95,7 +97,10 @@ async fn outside_an_application_the_api_is_an_error_not_a_panic() {
 
 #[test]
 fn the_settings_read_outside_an_application() {
-    let config = FormsConfig::current();
+    let mut config = FormsConfig::current();
+    // PHP's default; a `uuid-keys` / `ulid-keys` build needs `FORMS_KEY_TYPE` to say so.
+    assert_eq!(config.key_type, "bigint");
+    config.key_type = forms_for_rust_laravel::host_key_type().to_owned();
     assert!(config.validate().is_ok());
     assert_eq!(config.bucket(), "attachment");
     assert_eq!(config.visibility().ok(), Some(MediaVisibility::Private));

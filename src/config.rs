@@ -8,6 +8,7 @@ use package_toolkit_for_rust_laravel::config::{ConfigError, ensure_one_of};
 use serde_json::Value;
 
 use crate::data::FormDefinitionData;
+use crate::keys;
 
 /// The PHP twin's `field_types` default: field type → the attributes type its values are checked
 /// against and read back as.
@@ -38,7 +39,9 @@ pub struct FormsConfig {
     #[env("FORMS_RUN_MIGRATIONS", default = true)]
     pub run_migrations: bool,
 
-    /// The key type of the sender columns (`FORMS_KEY_TYPE`): only `bigint` is supported.
+    /// The key type of the sender columns (`FORMS_KEY_TYPE`): `bigint`, `uuid` or `ulid`. It
+    /// must be the type this build stores ([`host_key_type`](crate::host_key_type)): `uuid` and
+    /// `ulid` need the `uuid-keys` / `ulid-keys` feature.
     #[env("FORMS_KEY_TYPE", default = "bigint")]
     pub key_type: String,
 
@@ -145,16 +148,26 @@ impl FormsConfig {
     ///
     /// # Errors
     ///
-    /// The first problem: a key type other than `bigint`, a field type mapped to an unknown kind,
+    /// The first problem: a key type other than the one this build stores, a field type mapped to an unknown kind,
     /// an unknown visibility, a junk size, width or lifetime, a blank mime type, or definitions
     /// that aren't a JSON array of objects.
     pub fn validate(&self) -> Result<(), ConfigError> {
         let key_type = if blank(&self.key_type) {
-            "bigint"
+            "bigint".to_owned()
         } else {
-            self.key_type.trim()
+            self.key_type.trim().to_ascii_lowercase()
         };
-        ensure_one_of("forms.key_type", key_type, &["bigint"])?;
+        ensure_one_of("forms.key_type", &key_type, &["bigint", "uuid", "ulid"])?;
+        if key_type != keys::host_key_type() {
+            return Err(ConfigError::invalid(
+                "forms.key_type",
+                &self.key_type,
+                format!(
+                    "expected {}, the type this build stores (enable the `uuid-keys` or `ulid-keys` feature for another)",
+                    keys::host_key_type()
+                ),
+            ));
+        }
         self.field_type_map()?;
         self.visibility()?;
         self.accepted_mime_types()?;
@@ -353,21 +366,53 @@ impl FormsConfig {
 mod tests {
     use super::*;
 
+    /// The defaults, with the key type this build stores.
+    fn built() -> FormsConfig {
+        FormsConfig {
+            key_type: keys::host_key_type().to_owned(),
+            ..FormsConfig::default()
+        }
+    }
+
     #[test]
     fn defaults_are_valid() {
-        assert!(FormsConfig::default().validate().is_ok());
+        assert!(built().validate().is_ok());
         assert_eq!(FormsConfig::default().field_type("number"), AttributeType::Integer);
         assert_eq!(FormsConfig::default().field_type("time"), AttributeType::String);
     }
 
     #[test]
+    fn a_key_type_other_than_the_build_stores_is_refused() {
+        let other = if keys::host_key_type() == "bigint" {
+            "uuid"
+        } else {
+            "bigint"
+        };
+        let config = FormsConfig {
+            key_type: other.to_owned(),
+            ..FormsConfig::default()
+        };
+        let error = config.validate().unwrap_err().to_string();
+        assert!(
+            error.contains("forms.key_type") && error.contains(keys::host_key_type()),
+            "{error}"
+        );
+        // Blank is bigint, as in PHP.
+        let blank = FormsConfig {
+            key_type: " ".to_owned(),
+            ..FormsConfig::default()
+        };
+        assert_eq!(blank.validate().is_ok(), keys::host_key_type() == "bigint");
+    }
+
+    #[test]
     fn junk_fails_naming_the_key() {
         let mut config = FormsConfig {
-            key_type: "uuid".to_owned(),
+            key_type: "int".to_owned(),
             ..FormsConfig::default()
         };
         assert!(config.validate().unwrap_err().to_string().contains("forms.key_type"));
-        config.key_type = String::new();
+        config.key_type = keys::host_key_type().to_uppercase();
         config.field_types = vec!["number=money".to_owned()];
         assert!(
             config

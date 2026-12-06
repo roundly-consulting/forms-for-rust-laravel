@@ -115,9 +115,10 @@ pub enum FormsError {
     #[status(422)]
     InvalidDefinition(String),
 
-    /// A host model reference whose key isn't an integer: the sender columns hold integer keys
-    /// (`FORMS_KEY_TYPE=bigint`).
-    #[error("Only integer model keys are supported, [{}#{}] given.", .0.kind, .0.id)]
+    /// A host model reference whose key isn't one the sender columns hold: an integer
+    /// (`FORMS_KEY_TYPE=bigint`), a UUID or a ULID with the `uuid-keys` / `ulid-keys` feature, each
+    /// in its canonical spelling (`"05"` is refused, `"5"` names row 5).
+    #[error("Only {} model keys are supported, [{}#{}] given.", crate::keys::described(), .0.kind, .0.id)]
     #[status(422)]
     UnsupportedKey(ModelRef),
 

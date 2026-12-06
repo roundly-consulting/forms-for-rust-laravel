@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use approvals_for_rust_laravel::{ApprovalsServiceProvider, GivesApprovals};
 use forms_for_rust_laravel::{
-    Autofill, Field, Form, FormsServiceProvider, HasForms, Submission, SubmissionInput, forms,
+    Autofill, Field, Form, FormsServiceProvider, HasForms, HostKey, Submission, SubmissionInput, forms,
 };
 use laravel::foundation::ApplicationBuilder;
 use laravel::model::{create, model};
@@ -23,10 +23,10 @@ laravel::db::migrations!(fn fixture_migrations = "tests/migrations");
 
 pub const DIR: &str = env!("CARGO_MANIFEST_DIR");
 
-/// A host model that sends submissions.
+/// A host model that sends submissions, keyed by the sender key type this build stores.
 #[model(morph = "submitter")]
 pub struct Submitter {
-    pub id: i64,
+    pub id: HostKey,
     pub created_at: Option<Timestamp>,
     pub updated_at: Option<Timestamp>,
 }
@@ -92,6 +92,8 @@ pub fn configure_with(forms: FormsServiceProvider) -> ApplicationBuilder {
             );
         })
         .with_envs(database())
+        // The sender key type this build stores (`uuid-keys` / `ulid-keys`).
+        .with_env("FORMS_KEY_TYPE", forms_for_rust_laravel::host_key_type())
         .with_env("QUEUE_CONNECTION", "sync")
         .with_migrations(fixture_migrations())
         .refresh_database()
@@ -120,8 +122,10 @@ pub fn create_with(envs: &[(&str, &str)]) -> Application {
 }
 
 /// A host model as a reference.
-pub fn r<M: laravel::model::Model<Key = i64>>(model: &M) -> ModelRef {
-    ModelRef::new(M::META.morph, *M::META.key.get(model))
+pub fn r<M: laravel::model::Model<Key: Into<package_toolkit_for_rust_laravel::reference::RefKey>>>(
+    model: &M,
+) -> ModelRef {
+    ModelRef::of(model)
 }
 
 pub async fn submitter() -> laravel::Result<Submitter> {

@@ -13,30 +13,31 @@ pub use form_submission::{FormSubmission, FormSubmissionFactory};
 pub use group::{Group, GroupFactory};
 pub use submission::{Submission, SubmissionFactory};
 
-use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
+use package_toolkit_for_rust_laravel::reference::ModelRef;
 
 use crate::error::FormsError;
+use crate::keys::{self, HostKey};
 
 /// The morph name and key of a sender, from its columns.
-pub(crate) fn sender_of(kind: Option<&String>, id: Option<i64>) -> Option<ModelRef> {
+pub(crate) fn sender_of(kind: Option<&String>, id: Option<&HostKey>) -> Option<ModelRef> {
     match (kind, id) {
-        (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), RefKey::Int(id))),
+        (Some(kind), Some(id)) => Some(ModelRef::new(kind.clone(), keys::to_ref(id))),
         _ => None,
     }
 }
 
-/// A host model's integer key: the sender columns hold integers. A text key counts only in its
-/// canonical form (`"5"`; never `"05"`, `"+5"`, `" 5"` or `"-5"`), so one row never answers to
-/// many spellings.
-pub(crate) fn integer_key(model: &ModelRef) -> Option<i64> {
-    model.int_key()
+/// A sender's key as the sender columns store it ([`HostKey`], `FORMS_KEY_TYPE`). A key counts
+/// only in its canonical form (`"5"`, never `"05"`, `"+5"`, `" 5"` or `"-5"`; a lowercase UUID,
+/// an uppercase ULID), so one row never answers to many spellings.
+pub(crate) fn sender_key(model: &ModelRef) -> Option<HostKey> {
+    keys::parse(&model.id)
 }
 
 /// The sender columns of `sender`: `(type, id)`.
-pub(crate) fn sender_columns(sender: Option<&ModelRef>) -> Result<(Option<String>, Option<i64>), FormsError> {
+pub(crate) fn sender_columns(sender: Option<&ModelRef>) -> Result<(Option<String>, Option<HostKey>), FormsError> {
     match sender {
         None => Ok((None, None)),
-        Some(sender) => integer_key(sender)
+        Some(sender) => sender_key(sender)
             .map(|id| (Some(sender.kind.clone()), Some(id)))
             .ok_or_else(|| FormsError::UnsupportedKey(sender.clone())),
     }

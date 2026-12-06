@@ -38,6 +38,10 @@ mysql = [
     "attributes-for-rust-laravel/mysql",
     "media-library-for-rust-laravel/mysql",
 ]
+## Senders (`sender_id`) keyed by UUID (`FORMS_KEY_TYPE=uuid`) instead of an integer.
+uuid-keys = []
+## Senders (`sender_id`) keyed by ULID (`FORMS_KEY_TYPE=ulid`) instead of an integer.
+ulid-keys = []
 
 [package.metadata.docs.rs]
 features = ["sqlite"]

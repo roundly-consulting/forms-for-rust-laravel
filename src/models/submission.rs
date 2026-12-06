@@ -7,7 +7,8 @@ use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 use serde_json::{Value, json};
 
 use crate::enums::SubmissionStatus;
-use crate::models::{Field, Form, FormSubmission, Group, integer_key, sender_of};
+use crate::keys::HostKey;
+use crate::models::{Field, Form, FormSubmission, Group, sender_key, sender_of};
 
 /// One answered field of a submission: the submission's uuid, the sender, the field and its
 /// stored value (`{"value": …}`). Soft-deleted like the PHP twin's ([`Submission::kept`] is the
@@ -25,7 +26,7 @@ pub struct Submission {
     /// The sender's morph name.
     pub sender_type: Option<String>,
     /// The sender's key.
-    pub sender_id: Option<i64>,
+    pub sender_id: Option<HostKey>,
     /// Its form.
     pub form_id: i64,
     /// Its group.
@@ -79,7 +80,7 @@ impl Submission {
     /// is 5, `"05"` isn't); any other key matches nothing.
     #[must_use]
     pub fn sent_by(sender: &ModelRef) -> Condition {
-        match integer_key(sender) {
+        match sender_key(sender) {
             Some(id) => Self::sender_type.eq(Some(sender.kind.clone())) & Self::sender_id.eq(Some(id)),
             None => any(Vec::<Condition>::new()),
         }
@@ -100,7 +101,7 @@ impl Submission {
     /// The sender.
     #[must_use]
     pub fn sender(&self) -> Option<ModelRef> {
-        sender_of(self.sender_type.as_ref(), self.sender_id)
+        sender_of(self.sender_type.as_ref(), self.sender_id.as_ref())
     }
 
     /// The stored raw value (`value.value`).

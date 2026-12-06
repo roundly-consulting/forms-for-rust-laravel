@@ -6,6 +6,7 @@ use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
 
 use crate::enums::SubmissionStatus;
+use crate::keys::HostKey;
 use crate::models::{Form, sender_of};
 
 /// A whole submission (the aggregate a review targets): its uuid, sender, form and status.
@@ -21,7 +22,7 @@ pub struct FormSubmission {
     /// The sender's morph name.
     pub sender_type: Option<String>,
     /// The sender's key.
-    pub sender_id: Option<i64>,
+    pub sender_id: Option<HostKey>,
     /// Its form.
     pub form_id: i64,
     /// Where it is in its lifecycle.
@@ -81,7 +82,7 @@ impl FormSubmission {
     /// The sender.
     #[must_use]
     pub fn sender(&self) -> Option<ModelRef> {
-        sender_of(self.sender_type.as_ref(), self.sender_id)
+        sender_of(self.sender_type.as_ref(), self.sender_id.as_ref())
     }
 
     /// This submission as a host-model reference (`form_submission`, its key): what the

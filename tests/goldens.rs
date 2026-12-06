@@ -149,11 +149,19 @@ async fn the_schema_matches_the_php_twin(_app: Application) -> laravel::Result<(
     let actual =
         testing_for_rust_laravel::schema::dump(&["forms", "groups", "fields", "submissions", "form_submissions"])
             .await?;
-    assert_ordered(
-        &sorted(actual),
-        &sorted(golden("contract/schema.sqlite.json")),
-        "schema",
-    );
+    // PHP generates the golden on bigint keys; a uuid / ulid build retypes only the sender
+    // columns, as PHP's `uuidMorphs` / `ulidMorphs` do (both `varchar` on SQLite).
+    let mut expected = golden("contract/schema.sqlite.json");
+    if forms_for_rust_laravel::host_key_type() != "bigint" {
+        for table in ["submissions", "form_submissions"] {
+            for column in expected[table]["columns"].as_array_mut().into_iter().flatten() {
+                if column["name"] == "sender_id" {
+                    column["type"] = Value::from("varchar");
+                }
+            }
+        }
+    }
+    assert_ordered(&sorted(actual), &sorted(expected), "schema");
     Ok(())
 }
 

@@ -11,15 +11,16 @@
 //! - [`FormsFake`]: a recording double for host tests;
 //! - [`actions`]: the use cases themselves.
 //!
-//! A host model that sends submissions implements [`HasForms`]:
+//! A host model that sends submissions implements [`HasForms`]. Its key is [`HostKey`]: `i64`,
+//! or `Uuid` / `Ulid` with the `uuid-keys` / `ulid-keys` feature (`FORMS_KEY_TYPE`):
 //!
 //! ```no_run
 //! # use laravel::model::model;
-//! use forms_for_rust_laravel::HasForms;
+//! use forms_for_rust_laravel::{HasForms, HostKey};
 //!
 //! #[model]
 //! pub struct User {
-//!     pub id: i64,
+//!     pub id: HostKey,
 //! }
 //!
 //! impl HasForms for User {}
@@ -39,6 +40,7 @@ mod fake;
 mod handles;
 mod helper;
 mod input;
+mod keys;
 mod layout;
 mod listeners;
 mod manager;
@@ -65,6 +67,7 @@ pub use fake::{FormsFake, RecordedReview, RecordedSubmission};
 pub use handles::{PendingSubmissionReview, SubmissionHandle, SubmissionTarget};
 pub use helper::forms;
 pub use input::{SubmissionInput, Upload};
+pub use keys::{HostKey, host_key_type};
 pub use manager::FormsManager;
 pub use models::{
     Field, FieldFactory, Form, FormFactory, FormSubmission, FormSubmissionFactory, Group, GroupFactory, Submission,

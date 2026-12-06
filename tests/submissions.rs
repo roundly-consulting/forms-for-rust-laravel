@@ -13,7 +13,6 @@ use forms_for_rust_laravel::{
 use laravel::event;
 use laravel::testing::prelude::*;
 use laravel::time::Timestamp;
-use package_toolkit_for_rust_laravel::reference::ModelRef;
 use serde_json::json;
 
 fn ann() -> SubmissionInput {
@@ -272,8 +271,12 @@ async fn the_host_trait_submits_and_drafts_as_itself(_app: Application) -> larav
     Ok(())
 }
 
+// Integer senders; `tests/string_keys.rs` covers the `uuid-keys` / `ulid-keys` builds.
+#[cfg(not(any(feature = "uuid-keys", feature = "ulid-keys")))]
 #[laravel::test(app = common::create)]
 async fn a_sender_key_must_be_an_integer(_app: Application) -> laravel::Result<()> {
+    use package_toolkit_for_rust_laravel::reference::ModelRef;
+
     let form = common::contact().await?;
     let api = forms().await?;
     let canonical = api
