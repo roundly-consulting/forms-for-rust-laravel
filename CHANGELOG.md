@@ -50,3 +50,6 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 - Resuming a draft (`resuming(uuid)`) or joining a submission (`joining(uuid)`) whose whole
   submission is soft-deleted answers `DraftNotFound` / `SubmissionNotFound` instead of a unique
   constraint error.
+- Defining or updating a field refuses rules the validator can't run, instead of failing every
+  later validation: unknown rule names (`UnsupportedRule`), `email:dns`/`email:spoof`, an unknown
+  `timezone` group, and rules missing their parameters (`InvalidRule`).

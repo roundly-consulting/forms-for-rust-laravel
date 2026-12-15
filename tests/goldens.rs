@@ -79,14 +79,14 @@ fn definition(fields: &Value) -> Value {
 }
 
 /// A fresh form `f` from a case's fields.
-async fn case_form(fields: &Value) -> laravel::Result<Form> {
+async fn case_form(fields: &Value) -> Result<Form, FormsError> {
     let api = forms().await?;
     for form in Form::query().filter(Form::key.eq("f")).get().await? {
         api.delete_form(&form, true).await?;
     }
     api.sync(Some(vec![FormDefinitionData::from_value(&definition(fields))?]))
         .await?;
-    Ok(api.find("f").await?)
+    api.find("f").await
 }
 
 /// The request a case posts: its payload, and each upload at its dotted path.
@@ -174,8 +174,13 @@ async fn stored_rules_validate_as_in_php(_app: Application) -> laravel::Result<(
     for case in &cases {
         let name = case["name"].as_str().unwrap_or_default();
         locale::set(case.get("locale").and_then(Value::as_str).unwrap_or("en"));
-        let form = case_form(&case["fields"]).await?;
-        let outcome = forms().await?.validate(&form, &case_input(case)).await;
+        // A rule the validator can't run is refused when the form is defined, where PHP accepts
+        // it and fails when the rule runs: the same `unsupported` outcome, reached earlier.
+        let outcome = match case_form(&case["fields"]).await {
+            Ok(form) => forms().await?.validate(&form, &case_input(case)).await,
+            Err(FormsError::UnsupportedRule { rule }) => Err(FormsError::UnsupportedRule { rule }),
+            Err(other) => return Err(other.into()),
+        };
         let actual = match outcome {
             // PHP encodes an empty array as `[]`.
             Ok(validated) => {

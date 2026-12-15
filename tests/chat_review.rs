@@ -126,3 +126,75 @@ async fn f4_joining_a_trashed_submission_is_not_found(_app: Application) -> lara
     );
     Ok(())
 }
+
+/// Defines `f5` with one field `g.x` holding `rules`.
+async fn define(rules: &[&str]) -> Result<Form, FormsError> {
+    forms()
+        .await
+        .map_err(FormsError::from)?
+        .define("f5", "F5")
+        .group("g", "G", |group| {
+            group.field("x", "X").rules(rules.iter().copied(), Map::new());
+        })
+        .create()
+        .await
+}
+
+#[laravel::test(app = common::create)]
+async fn f5_a_rule_the_validator_cant_run_is_refused_when_defined(_app: Application) -> laravel::Result<()> {
+    let api = forms().await?;
+    for rules in [
+        &["email:rfc,dns"][..],
+        &["email:spoof"],
+        &["requird"],
+        &["timezone:mars"],
+    ] {
+        let refused = define(rules).await;
+        assert!(
+            matches!(&refused, Err(FormsError::UnsupportedRule { rule }) if rule == rules[0]),
+            "{rules:?}: {refused:?}"
+        );
+    }
+    for rules in [&["max"][..], &["required_if:a"], &["between:1"]] {
+        let refused = define(rules).await;
+        assert!(
+            matches!(&refused, Err(FormsError::InvalidRule { .. })),
+            "{rules:?}: {refused:?}"
+        );
+    }
+    assert_eq!(Form::query().count().await?, 0);
+
+    // Updating a form checks its rules too.
+    let form = common::contact().await?;
+    let updated = api
+        .update(&form.key)
+        .await?
+        .group("about", "About", |group| {
+            group.field("name", "Name").rules(["requird"], Map::new());
+        })
+        .save()
+        .await;
+    assert!(
+        matches!(updated, Err(FormsError::UnsupportedRule { .. })),
+        "{updated:?}"
+    );
+
+    // What the validator runs still defines.
+    let form = define(&[
+        "required",
+        "email:rfc,filter",
+        "max:5",
+        "timezone:per_country,SK",
+        "nullable",
+    ])
+    .await?;
+    let input = SubmissionInput::for_form("f5", [("g.x", "a@b.sk")]);
+    api.validate(&form, &input)
+        .await
+        .map(|_| ())
+        .or_else(|error| match error {
+            FormsError::Invalid(_) => Ok(()),
+            other => Err(other),
+        })?;
+    Ok(())
+}

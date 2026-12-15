@@ -90,20 +90,23 @@ pub(crate) struct Rule {
     pub(crate) parameters: Vec<String>,
 }
 
-/// Refuses rules the validator can't run as written, when a field is defined: a `regex` /
-/// `not_regex` pattern the `regex` crate can't compile (lookaround, backreferences, possessive or
-/// atomic groups), which would otherwise fail every value.
+/// Refuses rules the validator can't run as written, when a field is defined, which would
+/// otherwise fail every filled value: a rule name it doesn't implement (a typo, a host's own rule),
+/// a rule missing its parameters, `email` with `dns` or `spoof`, an unknown `timezone` group, and
+/// a `regex` / `not_regex` pattern the `regex` crate can't compile (lookaround, backreferences,
+/// possessive or atomic groups).
 ///
 /// # Errors
 ///
-/// [`FormsError::UnsupportedRule`] naming the rule.
+/// [`FormsError::UnsupportedRule`] naming the rule, or [`FormsError::InvalidRule`] for missing
+/// parameters.
 pub(crate) fn ensure_runnable(validations: Option<&Value>) -> Result<(), FormsError> {
     for raw in crate::models::rule_list(validations) {
         let rule = parse(&raw);
-        if matches!(rule.name.as_str(), "Regex" | "NotRegex")
-            && let Some(pattern) = rule.parameters.first()
-            && rules::pcre(pattern).is_none()
-        {
+        if rule.name.is_empty() {
+            continue;
+        }
+        if !rules::runnable(&rule)? {
             return Err(FormsError::UnsupportedRule {
                 rule: match raw {
                     Value::String(text) => text,

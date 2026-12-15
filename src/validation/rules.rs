@@ -240,6 +240,152 @@ pub(super) fn named_parameters(parameters: &[String]) -> Vec<(String, Option<Str
     named
 }
 
+/// Every rule [`Validator::run`] implements, by Laravel's studly name, with the parameters it
+/// requires (`requireParameterCount`). A unit test pins the names against `run`'s arms.
+const RULES: &[(&str, usize)] = &[
+    ("Accepted", 0),
+    ("AcceptedIf", 2),
+    ("ActiveUrl", 0),
+    ("After", 1),
+    ("AfterOrEqual", 1),
+    ("Alpha", 0),
+    ("AlphaDash", 0),
+    ("AlphaNum", 0),
+    ("Array", 0),
+    ("ArrayKeys", 1),
+    ("Ascii", 0),
+    ("Bail", 0),
+    ("Base64", 0),
+    ("Before", 1),
+    ("BeforeOrEqual", 1),
+    ("Between", 2),
+    ("Boolean", 0),
+    ("Confirmed", 0),
+    ("Contains", 0),
+    ("CurrentPassword", 0),
+    ("Date", 0),
+    ("DateEquals", 1),
+    ("DateFormat", 1),
+    ("Decimal", 1),
+    ("Declined", 0),
+    ("DeclinedIf", 2),
+    ("Different", 1),
+    ("Digits", 1),
+    ("DigitsBetween", 2),
+    ("Dimensions", 1),
+    ("Distinct", 0),
+    ("DoesntContain", 0),
+    ("DoesntEndWith", 0),
+    ("DoesntStartWith", 0),
+    ("Email", 0),
+    ("Encoding", 1),
+    ("EndsWith", 0),
+    ("Exclude", 0),
+    ("ExcludeIf", 2),
+    ("ExcludeUnless", 2),
+    ("ExcludeWith", 1),
+    ("ExcludeWithout", 1),
+    ("Exists", 1),
+    ("Extensions", 0),
+    ("File", 0),
+    ("Filled", 0),
+    ("Gt", 1),
+    ("Gte", 1),
+    ("HexColor", 0),
+    ("Image", 0),
+    ("In", 0),
+    ("InArray", 1),
+    ("InArrayKeys", 0),
+    ("Integer", 0),
+    ("Ip", 0),
+    ("Ipv4", 0),
+    ("Ipv6", 0),
+    ("Json", 0),
+    ("List", 0),
+    ("Lowercase", 0),
+    ("Lt", 1),
+    ("Lte", 1),
+    ("MacAddress", 0),
+    ("Max", 1),
+    ("MaxDigits", 1),
+    ("Mimes", 0),
+    ("Mimetypes", 0),
+    ("Min", 1),
+    ("MinDigits", 1),
+    ("Missing", 0),
+    ("MissingIf", 2),
+    ("MissingUnless", 2),
+    ("MissingWith", 1),
+    ("MissingWithAll", 1),
+    ("MultipleOf", 1),
+    ("NotIn", 0),
+    ("NotRegex", 1),
+    ("Nullable", 0),
+    ("Numeric", 0),
+    ("Present", 0),
+    ("PresentIf", 2),
+    ("PresentUnless", 2),
+    ("PresentWith", 1),
+    ("PresentWithAll", 1),
+    ("Prohibited", 0),
+    ("ProhibitedIf", 2),
+    ("ProhibitedIfAccepted", 1),
+    ("ProhibitedIfDeclined", 1),
+    ("ProhibitedUnless", 2),
+    ("Prohibits", 0),
+    ("Regex", 1),
+    ("Required", 0),
+    ("RequiredArrayKeys", 0),
+    ("RequiredIf", 2),
+    ("RequiredIfAccepted", 1),
+    ("RequiredIfDeclined", 1),
+    ("RequiredUnless", 2),
+    ("RequiredWith", 0),
+    ("RequiredWithAll", 0),
+    ("RequiredWithout", 0),
+    ("RequiredWithoutAll", 0),
+    ("Same", 1),
+    ("Size", 1),
+    ("Sometimes", 0),
+    ("StartsWith", 0),
+    ("String", 0),
+    ("Timezone", 0),
+    ("Ulid", 0),
+    ("Unique", 1),
+    ("Uppercase", 0),
+    ("Url", 0),
+    ("Uuid", 0),
+];
+
+/// Whether [`Validator::run`] can run `rule` whatever the value: a rule it implements, with the
+/// parameters it requires, an `email` without `dns`/`spoof`, a `timezone` group it knows and a
+/// `regex`/`not_regex` pattern the `regex` crate compiles.
+///
+/// # Errors
+///
+/// `Ok(false)` for a rule it can't run; [`FormsError::InvalidRule`] for missing parameters, as
+/// running it would give.
+pub(super) fn runnable(rule: &Rule) -> Result<bool, FormsError> {
+    let Some((_, count)) = RULES.iter().find(|(name, _)| *name == rule.name) else {
+        return Ok(false);
+    };
+    require(&rule.parameters, *count, &php::snake(&rule.name))?;
+    let parameters = &rule.parameters;
+    Ok(match rule.name.as_str() {
+        "Email" => !parameters
+            .iter()
+            .any(|parameter| parameter == "dns" || parameter == "spoof"),
+        "Timezone" => {
+            let group = parameters
+                .first()
+                .map_or_else(|| "ALL".to_owned(), |group| group.to_uppercase());
+            timezone_matches("UTC", &group, parameters.get(1).map(String::as_str)).is_some()
+        }
+        "Regex" | "NotRegex" => pcre(parameter(parameters, 0)).is_some(),
+        _ => true,
+    })
+}
+
 /// `requireParameterCount`.
 fn require(parameters: &[String], count: usize, rule: &str) -> Result<(), FormsError> {
     if parameters.len() < count {
@@ -1531,6 +1677,33 @@ fn url_host(url: &str) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_runnable_table_names_every_rule_run_implements() {
+        let source = include_str!("rules.rs");
+        let start = source.find("pub(super) async fn run(").unwrap_or_default();
+        let end = source[start..]
+            .find("_ => return Err(unsupported())")
+            .unwrap_or_default()
+            + start;
+        let arm = regex::Regex::new(r#"(?m)^ {12}(?:\| )?((?:"[A-Za-z0-9]+"(?: \| )?)+)(?: =>|$)"#)
+            .unwrap_or_else(|_| unreachable!());
+        let name = regex::Regex::new(r#""([A-Za-z0-9]+)""#).unwrap_or_else(|_| unreachable!());
+        let mut arms: Vec<&str> = arm
+            .captures_iter(&source[start..end])
+            .flat_map(|captures| {
+                let names = captures.get(1).map_or("", |names| names.as_str());
+                name.captures_iter(names)
+                    .filter_map(|name| name.get(1).map(|name| name.as_str()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        arms.sort_unstable();
+        arms.dedup();
+        let mut table: Vec<&str> = RULES.iter().map(|(name, _)| *name).collect();
+        table.sort_unstable();
+        assert_eq!(table, arms);
+    }
 
     #[test]
     fn filters_emails_as_php() {
