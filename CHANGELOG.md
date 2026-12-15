@@ -43,3 +43,7 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 - The README submits the input as sent after `validate`, as the PHP README does: `validate`'s output
   holds only the fields with rules, so submitting it stored the others (and fields shown by them)
   empty.
+- Deleting a form, group or field through its model (`form.delete()`) purges its submission rows
+  with their uploads first, as `delete_form(…, true)` does: the database cascade fires no model
+  event, so media rows and files stayed behind. A submission row's uploads now go in its
+  `deleting` hook, so a delete under `model::without_events` purges them too.

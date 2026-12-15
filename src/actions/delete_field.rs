@@ -1,9 +1,9 @@
 use laravel::model::Model;
 
-use super::{purge_rows, transaction, trash};
+use super::{transaction, trash};
 use crate::error::FormsError;
 use crate::events::FieldDeleted;
-use crate::models::{Field, Submission};
+use crate::models::Field;
 
 /// Deletes a field (the PHP `$field->delete()` / `forceDelete()`): softly, giving its key up
 /// for reuse, or for good, when its submissions go with it. Either way [`FieldDeleted`] follows.
@@ -24,10 +24,9 @@ impl DeleteField {
     /// A database error.
     pub async fn execute(&self, field: &Field, force: bool) -> Result<(), FormsError> {
         if force {
-            // Its submission rows first, each with its uploads; then the model event becomes
-            // [`FieldDeleted`].
+            // The model's `deleting` hook purges its submission rows first, each with its
+            // uploads; then the model event becomes [`FieldDeleted`].
             transaction(async || {
-                purge_rows(Submission::field_id.eq(field.id)).await?;
                 field.clone().delete().await?;
                 Ok(())
             })

@@ -105,7 +105,7 @@ pub(crate) async fn purge_rows(filter: Condition) -> Result<(), FormsError> {
             return Ok(());
         }
         for row in rows {
-            // The model event purges the row's uploads.
+            // Its `deleting` hook purges the row's uploads.
             row.delete().await?;
         }
     }

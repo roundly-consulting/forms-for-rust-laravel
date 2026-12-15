@@ -1,13 +1,13 @@
 use laravel::db::{Condition, col};
-use laravel::model::{BelongsTo, Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Str;
 use laravel::time::Timestamp;
 
-use crate::models::{Field, Form};
+use crate::models::{Field, Form, Submission};
 
 /// A form's group (section): its key, name and position. Soft-deleted like the PHP twin's
 /// ([`Group::kept`] is the live-rows filter); a trashed group gives its key up.
-#[model]
+#[model(hooks)]
 pub struct Group {
     /// The key.
     pub id: i64,
@@ -35,6 +35,17 @@ pub struct Group {
     /// Its fields (deleted ones too), when loaded.
     #[has_many]
     pub fields: HasMany<Field>,
+}
+
+/// Deleting the row for good (a plain `delete()` too) first deletes its group's submission rows,
+/// each with its uploads: the database cascade fires no model event, so files and media rows
+/// would stay behind (the PHP `PurgesSubmissionsWhenForceDeleted`).
+impl Hooks for Group {
+    async fn deleting(&self) -> laravel::Result<()> {
+        crate::actions::purge_rows(Submission::group_id.eq(self.id))
+            .await
+            .map_err(crate::error::framework)
+    }
 }
 
 impl Group {

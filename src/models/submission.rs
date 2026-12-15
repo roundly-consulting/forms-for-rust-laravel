@@ -1,6 +1,6 @@
 use attributes_for_rust_laravel::AttributeValue;
 use laravel::db::{Condition, any, col};
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Uuid;
 use laravel::time::Timestamp;
 use package_toolkit_for_rust_laravel::reference::{ModelRef, RefKey};
@@ -15,7 +15,7 @@ use crate::models::{Field, Form, FormSubmission, Group, sender_key, sender_of};
 /// live-rows filter).
 ///
 /// Stored in the media library under the morph name `submission`: a row owns its upload.
-#[model(morph = "submission")]
+#[model(hooks, morph = "submission")]
 pub struct Submission {
     /// The key.
     pub id: i64,
@@ -55,6 +55,18 @@ pub struct Submission {
     /// The whole submission, when loaded.
     #[belongs_to]
     pub form_submission: BelongsTo<Option<FormSubmission>>,
+}
+
+/// Deleting the row for good takes its uploads with it (the PHP `HasSubmissionMedia`'s
+/// `forceDeleted` hook). A hook, not an event listener, so a delete under
+/// `laravel::model::without_events` purges them too.
+impl Hooks for Submission {
+    async fn deleting(&self) -> laravel::Result<()> {
+        media_library_for_rust_laravel::HasMedia::clear_media_bucket(self, &Self::attachment_bucket())
+            .await
+            .map(|_| ())
+            .map_err(|error| crate::error::framework(crate::error::FormsError::from(error)))
+    }
 }
 
 impl Submission {

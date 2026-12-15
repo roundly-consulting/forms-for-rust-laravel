@@ -1,9 +1,9 @@
 use laravel::model::Model;
 
-use super::{purge_rows, transaction, trash};
+use super::{transaction, trash};
 use crate::error::FormsError;
 use crate::events::FormDeleted;
-use crate::models::{Form, Submission};
+use crate::models::Form;
 
 /// Deletes a form (the PHP `$form->delete()` / `forceDelete()`): softly, giving its key up
 /// for reuse, or for good, when its groups, fields and submissions go with it. Either way [`FormDeleted`] follows.
@@ -24,10 +24,9 @@ impl DeleteForm {
     /// A database error.
     pub async fn execute(&self, form: &Form, force: bool) -> Result<(), FormsError> {
         if force {
-            // Its submission rows first, each with its uploads; then the model event becomes
-            // [`FormDeleted`].
+            // The model's `deleting` hook purges its submission rows first, each with its
+            // uploads; then the model event becomes [`FormDeleted`].
             transaction(async || {
-                purge_rows(Submission::form_id.eq(form.id)).await?;
                 form.clone().delete().await?;
                 Ok(())
             })

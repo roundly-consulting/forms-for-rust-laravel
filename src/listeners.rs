@@ -6,7 +6,6 @@ use approvals_for_rust_laravel::events::ApprovalRequestResolved;
 use approvals_for_rust_laravel::{Approval, ApprovalRequest, ApprovalStatus};
 use laravel::event::Event;
 use laravel::model::{Created, Deleted, Model, Updated, update};
-use media_library_for_rust_laravel::HasMedia;
 use package_toolkit_for_rust_laravel::reference::ModelRef;
 
 use crate::config::FormsConfig;
@@ -16,7 +15,7 @@ use crate::events::{
     FieldCreated, FieldDeleted, FieldUpdated, FormCreated, FormDeleted, FormUpdated, GroupCreated, GroupDeleted,
     GroupUpdated, SubmissionApproved, SubmissionRejected, SubmissionStatusChanged,
 };
-use crate::models::{Field, Form, FormSubmission, Group, Submission};
+use crate::models::{Field, Form, FormSubmission, Group};
 
 pub(crate) async fn form_created(event: Event<Created<Form>>) -> laravel::Result<()> {
     FormCreated {
@@ -174,15 +173,4 @@ async fn rejecting_actor(request: &ApprovalRequest) -> Result<Option<ModelRef>, 
         .first()
         .await?;
     Ok(decision.map(|decision| decision.actor()))
-}
-
-/// Deletes a submission row's uploads with the row (the PHP `HasSubmissionMedia`'s
-/// `forceDeleted` hook).
-pub(crate) async fn clear_attachments(event: Event<Deleted<Submission>>) -> laravel::Result<()> {
-    event
-        .model
-        .clear_media_bucket(&Submission::attachment_bucket())
-        .await
-        .map(|_| ())
-        .map_err(|error| framework(FormsError::from(error)))
 }

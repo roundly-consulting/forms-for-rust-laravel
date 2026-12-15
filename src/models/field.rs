@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use attributes_for_rust_laravel::{AttributeType, AttributeValue};
 use laravel::db::{Condition, col};
-use laravel::model::{BelongsTo, Faker, IntoCreate, create, factory, model};
+use laravel::model::{BelongsTo, Faker, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Str;
 use laravel::time::Timestamp;
 use serde_json::Value;
@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::config::FormsConfig;
 use crate::error::FormsError;
 use crate::layout::Layout;
-use crate::models::{Form, Group};
+use crate::models::{Form, Group, Submission};
 use crate::php;
 use crate::resolvers::{FieldResolver, registry};
 
@@ -20,7 +20,7 @@ use crate::resolvers::{FieldResolver, registry};
 ///
 /// The JSON columns hold the PHP twin's arrays: `options` (value → label), `validations` (rule
 /// strings), `conditions` (`[{field, operator, value}]`) and `messages` (rule → message).
-#[model]
+#[model(hooks)]
 pub struct Field {
     /// The key.
     pub id: i64,
@@ -64,6 +64,17 @@ pub struct Field {
     /// Its group (deleted or not), when loaded.
     #[belongs_to]
     pub group: BelongsTo<Group>,
+}
+
+/// Deleting the row for good (a plain `delete()` too) first deletes its field's submission rows,
+/// each with its uploads: the database cascade fires no model event, so files and media rows
+/// would stay behind (the PHP `PurgesSubmissionsWhenForceDeleted`).
+impl Hooks for Field {
+    async fn deleting(&self) -> laravel::Result<()> {
+        crate::actions::purge_rows(Submission::field_id.eq(self.id))
+            .await
+            .map_err(crate::error::framework)
+    }
 }
 
 impl Field {

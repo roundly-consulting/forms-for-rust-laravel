@@ -110,7 +110,6 @@ impl ServiceProvider for FormsServiceProvider {
         events.listen_at_dispatch(listeners::field_created);
         events.listen_at_dispatch(listeners::field_updated);
         events.listen_at_dispatch(listeners::field_deleted);
-        events.listen_at_dispatch(listeners::clear_attachments);
         events.listen_at_dispatch(listeners::sync_submission_status);
         if app.config().section::<FormsConfig>().run_migrations {
             app.migrations().add(migrations());

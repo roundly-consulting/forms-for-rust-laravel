@@ -1,0 +1,78 @@
+//! Regression pins for the claude.ai chat review (2026-12-15).
+
+mod common;
+
+use forms_for_rust_laravel::{
+    Draft, FieldAnswer, Form, FormsError, Submission, SubmissionInput, Submit, Upload, forms,
+};
+use laravel::storage;
+use laravel::testing::prelude::*;
+use serde_json::{Map, json};
+
+/// A form `docs` whose group `g` holds a file field `doc`, with one submission storing an upload;
+/// the upload's path.
+async fn submitted_upload(key: &str) -> laravel::Result<(Form, String)> {
+    let api = forms().await?;
+    api.define(key, "Uploads")
+        .public(true)
+        .group("g", "G", |group| {
+            group.field("doc", "Doc").file();
+        })
+        .create()
+        .await?;
+    let form = api.find(key).await?;
+    let upload = SubmissionInput::new().with_upload(
+        format!("{key}.g.doc"),
+        Upload::from_bytes(b"%PDF-1.4".to_vec(), "a.pdf"),
+    );
+    api.submit(&form, Submit::new(upload)).await?;
+    let row = Submission::query()
+        .filter(Submission::form_id.eq(form.id))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("no row"))?;
+    let media = row.attachments().await?;
+    assert_eq!(media.len(), 1);
+    Ok((form, media[0].original_path()))
+}
+
+#[laravel::test(app = common::create)]
+async fn f2_a_model_delete_purges_the_submissions_with_their_uploads(_app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let (form, form_path) = submitted_upload("a").await?;
+    let (group_form, group_path) = submitted_upload("b").await?;
+    let (field_form, field_path) = submitted_upload("c").await?;
+
+    form.delete().await?;
+    let group = group_form.groups.try_loaded().unwrap_or_default()[0].clone();
+    group.delete().await?;
+    let field = field_form.groups.try_loaded().unwrap_or_default()[0]
+        .fields
+        .try_loaded()
+        .unwrap_or_default()[0]
+        .clone();
+    field.delete().await?;
+
+    for path in [&form_path, &group_path, &field_path] {
+        disk.assert_missing(path).await;
+    }
+    assert_eq!(Submission::query().count().await?, 0);
+    assert_eq!(laravel::db::table("media").count().await?, 0);
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn f2_a_row_deleted_without_model_events_still_drops_its_uploads(_app: Application) -> laravel::Result<()> {
+    let disk = storage::fake("local")?;
+    let (form, path) = submitted_upload("a").await?;
+    let row = Submission::query()
+        .filter(Submission::form_id.eq(form.id))
+        .first()
+        .await?
+        .ok_or_else(|| laravel::Error::msg("no row"))?;
+    laravel::model::without_events(async move { row.delete().await }).await?;
+
+    disk.assert_missing(&path).await;
+    assert_eq!(laravel::db::table("media").count().await?, 0);
+    Ok(())
+}

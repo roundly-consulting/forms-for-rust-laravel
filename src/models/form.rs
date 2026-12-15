@@ -1,15 +1,15 @@
 use laravel::db::{Condition, any, col};
-use laravel::model::{Faker, HasMany, IntoCreate, create, factory, model};
+use laravel::model::{Faker, HasMany, Hooks, IntoCreate, create, factory, model};
 use laravel::str::Str;
 use laravel::time::{Timestamp, ToSpan};
 
 use crate::error::FormsError;
-use crate::models::Group;
+use crate::models::{Group, Submission};
 
 /// A form: its key and name, when it stops taking submissions and whether it takes them at all.
 /// Soft-deleted like the PHP twin's: `Form::query()` sees every row, [`Form::kept`] is the
 /// live-rows filter. A trashed form gives its key up (`deleted_token` = its id).
-#[model]
+#[model(hooks)]
 pub struct Form {
     /// The key.
     pub id: i64,
@@ -35,6 +35,17 @@ pub struct Form {
     /// in order, each with its live fields.
     #[has_many]
     pub groups: HasMany<Group>,
+}
+
+/// Deleting the row for good (a plain `delete()` too) first deletes its form's submission rows,
+/// each with its uploads: the database cascade fires no model event, so files and media rows
+/// would stay behind (the PHP `PurgesSubmissionsWhenForceDeleted`).
+impl Hooks for Form {
+    async fn deleting(&self) -> laravel::Result<()> {
+        crate::actions::purge_rows(Submission::form_id.eq(self.id))
+            .await
+            .map_err(crate::error::framework)
+    }
 }
 
 impl Form {
