@@ -130,8 +130,7 @@ async fn f4_joining_a_trashed_submission_is_not_found(_app: Application) -> lara
 /// Defines `f5` with one field `g.x` holding `rules`.
 async fn define(rules: &[&str]) -> Result<Form, FormsError> {
     forms()
-        .await
-        .map_err(FormsError::from)?
+        .await?
         .define("f5", "F5")
         .group("g", "G", |group| {
             group.field("x", "X").rules(rules.iter().copied(), Map::new());
