@@ -38,3 +38,5 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
   (`UnsupportedKey`) and match no row in `for_sender`.
 - Date comparisons (`after`, `before`, …) read a JSON number as a Unix timestamp, as Laravel's
   `Date::parse` does (`1800000000` used to read as unparsable text).
+- `mimes`/`mimetypes` sniff an SVG only by its first 512 bytes, even when byte 512 falls inside a
+  multi-byte character (that cut used to scan the whole file, so a late `<svg` made it an SVG).

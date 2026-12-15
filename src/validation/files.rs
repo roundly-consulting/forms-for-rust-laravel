@@ -106,10 +106,9 @@ pub(crate) fn mime_type(upload: &Upload) -> String {
     let text = std::str::from_utf8(bytes).ok();
     if let Some(text) = text {
         let trimmed = text.trim_start();
-        let head = trimmed
-            .get(..trimmed.len().min(512))
-            .unwrap_or(trimmed)
-            .to_ascii_lowercase();
+        // The first 512 bytes, cut back to a character boundary: an unaligned cut must not
+        // fall back to the whole file, where a late `<svg` would make it an SVG.
+        let head = trimmed[..trimmed.floor_char_boundary(512)].to_ascii_lowercase();
         if head.starts_with("<svg") || (head.starts_with("<?xml") && head.contains("<svg")) {
             return "image/svg+xml".to_owned();
         }
@@ -169,6 +168,24 @@ mod tests {
         check(b"<?php echo 1;", "text/x-php", None);
         check(b"\xff\xfe\x00", "application/octet-stream", Some("bin"));
         check(b"", "application/x-empty", None);
+    }
+
+    #[test]
+    fn f6_sniffs_only_the_head_whatever_the_char_boundary() {
+        // `<svg` past the first 512 bytes never makes the file an SVG, whether byte 512 falls
+        // inside a multi-byte character or on a boundary.
+        let document = |pad: usize| {
+            let mut text = "<?xml version='1.0'?><doc>".to_owned();
+            text.push_str(&"a".repeat(pad - text.len()));
+            text.push('\u{10d}');
+            text.push_str(&"b".repeat(600));
+            text.push_str("<svg/></doc>");
+            Upload::from_bytes(text.into_bytes(), "x.svg")
+        };
+        let inside = mime_type(&document(511));
+        let aligned = mime_type(&document(510));
+        assert_ne!(inside, "image/svg+xml");
+        assert_eq!(inside, aligned);
     }
 
     #[test]
