@@ -90,7 +90,7 @@ let input = SubmissionInput::for_form("contact", [
     ("details.email", "jane@example.com"),
     ("message.body", "Hello!"),
 ]);
-let input = api.validate(&form, &input).await?;   // FormsError::Invalid with the messages
+api.validate(&form, &input).await?;               // FormsError::Invalid with the messages
 
 let result = api.submit(&form, Submit::new(input).by(user.as_sender())).await?;
 result.uuid;                                        // the submission's reference id

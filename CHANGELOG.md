@@ -40,3 +40,6 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
   `Date::parse` does (`1800000000` used to read as unparsable text).
 - `mimes`/`mimetypes` sniff an SVG only by its first 512 bytes, even when byte 512 falls inside a
   multi-byte character (that cut used to scan the whole file, so a late `<svg` made it an SVG).
+- The README submits the input as sent after `validate`, as the PHP README does: `validate`'s output
+  holds only the fields with rules, so submitting it stored the others (and fields shown by them)
+  empty.
