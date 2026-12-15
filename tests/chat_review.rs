@@ -76,3 +76,53 @@ async fn f2_a_row_deleted_without_model_events_still_drops_its_uploads(_app: App
     assert_eq!(laravel::db::table("media").count().await?, 0);
     Ok(())
 }
+
+#[laravel::test(app = common::create)]
+async fn f3_resuming_a_trashed_draft_is_not_found(_app: Application) -> laravel::Result<()> {
+    let form = common::contact().await?;
+    let api = forms().await?;
+    let draft = api.draft(&form, Draft::new(common::input(json!({})))).await?;
+    api.delete_submission(&api.find_submission(&draft.uuid).await?, false)
+        .await?;
+
+    let resumed = api
+        .draft(&form, Draft::new(common::input(json!({}))).resuming(draft.uuid.clone()))
+        .await;
+    assert!(
+        matches!(&resumed, Err(FormsError::DraftNotFound { uuid }) if *uuid == draft.uuid),
+        "{resumed:?}"
+    );
+    Ok(())
+}
+
+#[laravel::test(app = common::create)]
+async fn f4_joining_a_trashed_submission_is_not_found(_app: Application) -> laravel::Result<()> {
+    let form = common::contact().await?;
+    let api = forms().await?;
+    let result = api
+        .submit(
+            &form,
+            Submit::new(common::input(json!({"contact": {"about": {"name": "Ann"}}}))),
+        )
+        .await?;
+    api.delete_submission(&api.find_submission(&result.uuid).await?, false)
+        .await?;
+    let form = api.find(&form.key).await?;
+    let field = form.groups.try_loaded().unwrap_or_default()[0]
+        .fields
+        .try_loaded()
+        .unwrap_or_default()[0]
+        .clone();
+
+    let joined = api
+        .create_submission(
+            &field,
+            FieldAnswer::new(json!({"value": "x"})).joining(result.uuid.clone()),
+        )
+        .await;
+    assert!(
+        matches!(&joined, Err(FormsError::SubmissionNotFound { uuid }) if *uuid == result.uuid),
+        "{joined:?}"
+    );
+    Ok(())
+}

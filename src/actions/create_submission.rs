@@ -120,15 +120,18 @@ async fn aggregate_for(data: &SubmissionData) -> Result<FormSubmission, FormsErr
             Err(error) => find(uuid).await?.ok_or(error)?,
         }
     };
-    if aggregate.form_id != data.form_id || aggregate.is_draft() {
+    // A trashed submission still holds its uuid (the column is unique): joining it is refused
+    // rather than left to fail on the insert.
+    if aggregate.deleted_at.is_some() || aggregate.form_id != data.form_id || aggregate.is_draft() {
         return Err(not_found());
     }
     Ok(aggregate)
 }
 
+/// The whole submission of `uuid`, trashed or not.
 async fn find(uuid: Uuid) -> Result<Option<FormSubmission>, FormsError> {
     Ok(FormSubmission::query()
-        .filter(FormSubmission::uuid.eq(uuid) & FormSubmission::kept())
+        .filter(FormSubmission::uuid.eq(uuid))
         .first()
         .await?)
 }

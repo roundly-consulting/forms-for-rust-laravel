@@ -47,3 +47,6 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
   with their uploads first, as `delete_form(…, true)` does: the database cascade fires no model
   event, so media rows and files stayed behind. A submission row's uploads now go in its
   `deleting` hook, so a delete under `model::without_events` purges them too.
+- Resuming a draft (`resuming(uuid)`) or joining a submission (`joining(uuid)`) whose whole
+  submission is soft-deleted answers `DraftNotFound` / `SubmissionNotFound` instead of a unique
+  constraint error.

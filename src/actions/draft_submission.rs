@@ -93,13 +93,16 @@ async fn guard_resumable(form: &Form, uuid: Uuid, given: &str, sender: Option<&M
     let not_found = || FormsError::DraftNotFound { uuid: given.to_owned() };
     // Locked, so a second resume of the same draft waits for this one to commit instead of
     // clearing and inserting alongside it (two rows per field).
+    // Trashed ones too: a trashed submission still holds its uuid (the column is unique), so
+    // resuming it is refused rather than left to fail on the insert.
     let aggregate = FormSubmission::query()
-        .filter(FormSubmission::uuid.eq(uuid) & FormSubmission::kept())
+        .filter(FormSubmission::uuid.eq(uuid))
         .lock_for_update()
         .first()
         .await?;
     if let Some(aggregate) = aggregate
-        && (!aggregate.is_draft()
+        && (aggregate.deleted_at.is_some()
+            || !aggregate.is_draft()
             || aggregate.form_id != form.id
             || !sent_by(aggregate.sender_type.as_deref(), aggregate.sender_id, sender))
     {
