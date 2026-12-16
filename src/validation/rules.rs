@@ -506,19 +506,17 @@ fn is_canonical_base64(text: &str) -> bool {
     }
 }
 
-/// The time zone identifiers of a `timezone` group (`DateTimeZone::ALL`, …).
+/// The time zone identifiers of a `timezone` group (`DateTimeZone::ALL`, …). `ALL` and the
+/// continent groups are PHP's own `listIdentifiers(ALL)` (the toolkit's copy: no backward-compatible
+/// links, exact spelling); `ALL_WITH_BC` and `PER_COUNTRY` read the time zone database.
 fn timezone_matches(name: &str, group: &str, country: Option<&str>) -> Option<bool> {
     use laravel::time::tz;
-    let known = tz::db().available().any(|available| available.as_str() == name);
-    if !known {
-        return Some(false);
-    }
-    let location = tz::TimeZone::get(name).ok().and_then(|zone| zone.location());
-    let primary = location.is_some() || name == "UTC";
-    let prefix = |continent: &str| primary && name.starts_with(&format!("{continent}/"));
+    let listed = package_toolkit_for_rust_laravel::timezone::is_valid(name);
+    let known = || tz::db().available().any(|available| available.as_str() == name);
+    let prefix = |continent: &str| listed && name.starts_with(&format!("{continent}/"));
     Some(match group {
-        "ALL" => primary,
-        "ALL_WITH_BC" => true,
+        "ALL" => listed,
+        "ALL_WITH_BC" => known(),
         "UTC" => name == "UTC",
         "AFRICA" => prefix("Africa"),
         "AMERICA" => prefix("America"),
@@ -532,7 +530,11 @@ fn timezone_matches(name: &str, group: &str, country: Option<&str>) -> Option<bo
         "PACIFIC" => prefix("Pacific"),
         "PER_COUNTRY" => {
             let country = country?.to_uppercase();
-            location.is_some_and(|location| location.country() == country)
+            known()
+                && tz::TimeZone::get(name)
+                    .ok()
+                    .and_then(|zone| zone.location())
+                    .is_some_and(|location| location.country() == country)
         }
         _ => return None,
     })
@@ -1796,5 +1798,23 @@ mod tests {
         assert_eq!(timezone_matches("UTC", "UTC", None), Some(true));
         assert_eq!(timezone_matches("Mars/Base", "ALL", None), Some(false));
         assert_eq!(timezone_matches("UTC", "NOPE", None), None);
+    }
+
+    /// Q38: `ALL` and the continent groups are PHP's `listIdentifiers(ALL)` (the toolkit's copy):
+    /// no backward-compatible links, exact spelling. `ALL_WITH_BC` keeps the links.
+    #[test]
+    fn timezone_groups_follow_phps_lists() {
+        for link in ["US/Eastern", "Europe/Kiev", "Etc/UTC", "GMT", "Etc/GMT+2"] {
+            assert_eq!(timezone_matches(link, "ALL", None), Some(false), "{link}");
+            assert_eq!(timezone_matches(link, "ALL_WITH_BC", None), Some(true), "{link}");
+        }
+        assert_eq!(timezone_matches("Europe/Kiev", "EUROPE", None), Some(false));
+        assert_eq!(timezone_matches("Europe/Kyiv", "EUROPE", None), Some(true));
+        assert_eq!(timezone_matches("America/Buenos_Aires", "AMERICA", None), Some(false));
+        assert_eq!(
+            timezone_matches("America/Argentina/Buenos_Aires", "AMERICA", None),
+            Some(true)
+        );
+        assert_eq!(timezone_matches("europe/bratislava", "ALL", None), Some(false));
     }
 }

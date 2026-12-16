@@ -40,6 +40,10 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 
 ### Fixed
 
+- The `timezone` rule's `ALL` group and the continent groups (`EUROPE`, `AMERICA`, …) check PHP's own
+  `DateTimeZone::listIdentifiers(ALL)` list (the toolkit's `timezone::is_valid`), as Laravel's validator does:
+  backward-compatible links (`US/Eastern`, `Europe/Kiev`, `Etc/UTC`, `GMT`) are refused. `ALL_WITH_BC` still
+  takes them.
 - `forms()` returns an error instead of panicking outside a running application.
 - Sender keys count only in their canonical form: `"05"`, `"+5"`, `" 5"` and `"-5"` are refused
   (`UnsupportedKey`) and match no row in `for_sender`.
