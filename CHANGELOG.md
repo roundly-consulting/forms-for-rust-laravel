@@ -28,6 +28,9 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 
 ### Changed
 
+- Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`. approvals'
+  `GivesApprovals` now requires the toolkit's `SoftDeletable`: a reviewer model adds
+  `impl SoftDeletable for Reviewer {}`.
 - Dates are read by attributes-for-rust-laravel's Carbon-compatible reader (exponent numbers
   included); the local copy is gone.
 

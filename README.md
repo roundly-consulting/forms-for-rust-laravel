@@ -27,7 +27,7 @@ uploads through the media library and approval reviews included. The Rust twin o
 
 ## Installation
 
-Requires Rust 1.99 and Laravel Rust 0.2.
+Requires Rust 1.99 and Laravel Rust 0.3.
 
 ```bash
 cargo add forms-for-rust-laravel

@@ -1,8 +1,8 @@
 //! A group's fields: key, name, type, help, autofill, options, rules and order.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("fields", |table| {
             table.id();

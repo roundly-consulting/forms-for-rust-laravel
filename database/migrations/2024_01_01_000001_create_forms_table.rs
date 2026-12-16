@@ -1,8 +1,8 @@
 //! One row per form: its key and name, the expiry, the public switch and the soft-delete stamp.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("forms", |table| {
             table.id();

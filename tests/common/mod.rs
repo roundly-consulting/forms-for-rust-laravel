@@ -43,6 +43,8 @@ pub struct Reviewer {
 
 impl GivesApprovals for Reviewer {}
 
+impl approvals_for_rust_laravel::SoftDeletable for Reviewer {}
+
 /// The PHP suite's `CustomAutofill`: fills `<name> Autofill`.
 pub struct CustomAutofill;
 

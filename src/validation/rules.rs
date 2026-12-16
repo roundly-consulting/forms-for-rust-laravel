@@ -593,7 +593,7 @@ fn presence_column(column: &str, postgres: bool) -> db::Expr {
             .all(|part| !part.is_empty() && part.chars().all(|c| c.is_ascii_alphanumeric() || c == '_'));
     if postgres && plain {
         let quoted: Vec<String> = column.split('.').map(|part| format!("\"{part}\"")).collect();
-        db::expr(db::raw!(db::sqlx::AssertSqlSafe(format!(
+        db::expr(db::raw!(db::AssertSqlSafe(format!(
             "cast({} as text)",
             quoted.join(".")
         ))))

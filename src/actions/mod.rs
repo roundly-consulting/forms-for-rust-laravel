@@ -68,11 +68,12 @@ where
 {
     let slot: Arc<Mutex<Option<T>>> = Arc::default();
     let kept = Arc::clone(&slot);
-    let result = db::transaction(async move |_tx| {
+    // Boxed once here: 0.3's transaction future is past clippy's `large_futures` limit.
+    let result = Box::pin(db::transaction(async move |_tx| {
         let value = work().await.map_err(framework)?;
         *kept.lock().unwrap_or_else(PoisonError::into_inner) = Some(value.clone());
         Ok(value)
-    })
+    }))
     .await;
     match result {
         Ok(value) => Ok(value),

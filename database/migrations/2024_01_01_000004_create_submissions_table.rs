@@ -1,8 +1,8 @@
 //! One row per answered field: the submission's uuid, the sender, the field and its value.
 
-use laravel::db::AnyTransaction;
+use laravel::db::Transaction;
 
-pub async fn migrate(tx: &mut AnyTransaction<'_>) -> laravel::Result<()> {
+pub async fn migrate(tx: &mut Transaction<'_>) -> laravel::Result<()> {
     tx.schema()
         .create("submissions", |table| {
             table.id();
