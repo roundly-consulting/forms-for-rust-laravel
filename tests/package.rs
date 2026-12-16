@@ -8,7 +8,7 @@ fn runtime_dependencies_follow_the_policy() {
     // media-library does) with its `simd-adler32`, and `rsa` through attributes' crypto.
     testing_for_rust_laravel::deps::assert_runtime_deps_allowed(
         DIR,
-        &["async-trait", "image", "simd-adler32", "rsa", "p384", "p521"],
+        &["sha3", "async-trait", "image", "simd-adler32", "rsa", "p384", "p521"],
     );
 }
 
