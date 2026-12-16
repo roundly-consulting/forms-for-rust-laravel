@@ -508,15 +508,17 @@ fn is_canonical_base64(text: &str) -> bool {
 
 /// The time zone identifiers of a `timezone` group (`DateTimeZone::ALL`, …). `ALL` and the
 /// continent groups are PHP's own `listIdentifiers(ALL)` (the toolkit's copy: no backward-compatible
-/// links, exact spelling); `ALL_WITH_BC` and `PER_COUNTRY` read the time zone database.
+/// links, exact spelling); `ALL_WITH_BC` is PHP's `listIdentifiers(ALL_WITH_BC)` (the toolkit's
+/// copy, links included, whatever the host's tz database holds); `PER_COUNTRY` is a listed name
+/// whose zone lies in the country.
 fn timezone_matches(name: &str, group: &str, country: Option<&str>) -> Option<bool> {
     use laravel::time::tz;
-    let listed = package_toolkit_for_rust_laravel::timezone::is_valid(name);
-    let known = || tz::db().available().any(|available| available.as_str() == name);
+    use package_toolkit_for_rust_laravel::timezone;
+    let listed = timezone::is_valid(name);
     let prefix = |continent: &str| listed && name.starts_with(&format!("{continent}/"));
     Some(match group {
         "ALL" => listed,
-        "ALL_WITH_BC" => known(),
+        "ALL_WITH_BC" => timezone::is_valid_with_bc(name),
         "UTC" => name == "UTC",
         "AFRICA" => prefix("Africa"),
         "AMERICA" => prefix("America"),
@@ -530,7 +532,7 @@ fn timezone_matches(name: &str, group: &str, country: Option<&str>) -> Option<bo
         "PACIFIC" => prefix("Pacific"),
         "PER_COUNTRY" => {
             let country = country?.to_uppercase();
-            known()
+            listed
                 && tz::TimeZone::get(name)
                     .ok()
                     .and_then(|zone| zone.location())
