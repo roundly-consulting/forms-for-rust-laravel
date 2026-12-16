@@ -2,6 +2,8 @@
 //! because a model's field types can't follow runtime config.
 
 use package_toolkit_for_rust_laravel::reference::RefKey;
+#[cfg(feature = "ulid-keys")]
+use package_toolkit_for_rust_laravel::ulid::LowerUlid;
 
 #[cfg(all(feature = "ulid-keys", feature = "uuid-keys"))]
 compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both");
@@ -10,9 +12,10 @@ compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both
 /// `ulid-keys` / `uuid-keys` feature (`FORMS_KEY_TYPE`).
 #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
 pub type HostKey = i64;
-/// A sender's key (the `ulid-keys` feature).
+/// A sender's key (the `ulid-keys` feature), bound and stored lower case as PHP's `HasUlids`
+/// writes it.
 #[cfg(feature = "ulid-keys")]
-pub type HostKey = laravel::str::Ulid;
+pub type HostKey = LowerUlid;
 /// A sender's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type HostKey = laravel::str::Uuid;
@@ -43,21 +46,30 @@ pub(crate) const fn described() -> &'static str {
 }
 
 /// `key` as this build's sender key, only in its canonical spelling: an integer as `5` or `"5"`
-/// (never `"05"`, `"+5"`, `" 5"` or `"-5"`), a UUID in lowercase hyphenated form, a ULID in
-/// uppercase (what PHP stores). So one sender never answers to many spellings.
+/// (never `"05"`, `"+5"`, `" 5"` or `"-5"`), a UUID in lowercase hyphenated form, a ULID in its
+/// 26 characters in one case (upper as `laravel::str::Ulid` prints it, lower as PHP's `HasUlids`
+/// stores it; both read as the stored lower-case key, mixed case is refused). So one sender never
+/// answers to two stored keys.
 #[must_use]
 pub(crate) fn parse(key: &RefKey) -> Option<HostKey> {
     #[cfg(not(any(feature = "ulid-keys", feature = "uuid-keys")))]
     {
         key.as_int()
     }
-    #[cfg(any(feature = "ulid-keys", feature = "uuid-keys"))]
+    #[cfg(feature = "uuid-keys")]
     {
         let RefKey::String(text) = key else {
             return None;
         };
         let parsed: HostKey = text.parse().ok()?;
         (parsed.to_string() == *text).then_some(parsed)
+    }
+    #[cfg(feature = "ulid-keys")]
+    {
+        let RefKey::String(text) = key else {
+            return None;
+        };
+        text.parse::<LowerUlid>().ok()
     }
 }
 
@@ -106,10 +118,11 @@ mod tests {
     #[cfg(feature = "ulid-keys")]
     #[test]
     fn ulid_keys_are_canonical() {
-        let spelled = "01HZY3M5Q8V2N4K6R9T0W1X2Y3";
+        let spelled = "01hzy3m5q8v2n4k6r9t0w1x2y3";
         let parsed = parse(&RefKey::String(spelled.into()));
         assert_eq!(parsed.map(|id| id.to_string()).as_deref(), Some(spelled));
-        assert_eq!(parse(&RefKey::String(spelled.to_lowercase())), None);
+        assert_eq!(parse(&RefKey::String(spelled.to_uppercase())), parsed);
+        assert_eq!(parse(&RefKey::String("01HZY3m5q8v2n4k6r9t0w1x2y3".into())), None);
         assert_eq!(parse(&RefKey::Int(5)), None);
         assert_eq!((host_key_type(), described()), ("ulid", "ULID"));
         assert_eq!(parsed.map(|id| to_ref(&id)), Some(RefKey::String(spelled.into())));

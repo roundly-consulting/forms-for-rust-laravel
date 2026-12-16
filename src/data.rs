@@ -640,7 +640,7 @@ mod tests {
         #[cfg(feature = "uuid-keys")]
         let sender = laravel::str::uuid7();
         #[cfg(feature = "ulid-keys")]
-        let sender = laravel::str::ulid();
+        let sender = HostKey::generate();
         let assembled = AssembledSubmission {
             uuid: "u".to_owned(),
             values: IndexMap::from([

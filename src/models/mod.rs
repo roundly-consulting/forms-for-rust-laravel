@@ -27,8 +27,8 @@ pub(crate) fn sender_of(kind: Option<&String>, id: Option<&HostKey>) -> Option<M
 }
 
 /// A sender's key as the sender columns store it ([`HostKey`], `FORMS_KEY_TYPE`). A key counts
-/// only in its canonical form (`"5"`, never `"05"`, `"+5"`, `" 5"` or `"-5"`; a lowercase UUID,
-/// an uppercase ULID), so one row never answers to many spellings.
+/// only in its canonical form (`"5"`, never `"05"`, `"+5"`, `" 5"` or `"-5"`; a lowercase UUID;
+/// a ULID in one case, read as its lower-case key), so one row never answers to two keys.
 pub(crate) fn sender_key(model: &ModelRef) -> Option<HostKey> {
     keys::parse(&model.id)
 }

@@ -169,14 +169,21 @@ mod tests {
         #[cfg(feature = "uuid-keys")]
         let (id, other) = (laravel::str::uuid7(), laravel::str::uuid7());
         #[cfg(feature = "ulid-keys")]
-        let (id, other) = (laravel::str::ulid(), laravel::str::ulid());
+        let (id, other) = (HostKey::generate(), HostKey::generate());
         let ada = ModelRef::new("user", id);
         assert!(sent_by(Some("user"), Some(id), Some(&ada)));
-        // Another case of the same key, or an integer, is another sender.
+        // Another case of a UUID, a mixed-case ULID, or an integer, is another sender; a ULID in
+        // upper case is the same one.
         let recased = if cfg!(feature = "uuid-keys") {
             id.to_string().to_uppercase()
         } else {
-            id.to_string().to_lowercase()
+            assert!(sent_by(
+                Some("user"),
+                Some(id),
+                Some(&ModelRef::new("user", id.to_string().to_uppercase()))
+            ));
+            let text = id.to_string();
+            format!("{}{}", text[..13].to_uppercase(), &text[13..])
         };
         assert!(!sent_by(Some("user"), Some(id), Some(&ModelRef::new("user", recased))));
         assert!(!sent_by(Some("user"), Some(id), Some(&ModelRef::new("user", 5))));

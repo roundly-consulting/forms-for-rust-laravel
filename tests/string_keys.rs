@@ -32,7 +32,7 @@ async fn string_keyed_senders_submit_draft_and_query(_app: Application) -> larav
     assert_eq!(aggregate.sender_id, Some(sender.id));
     assert_eq!(aggregate.sender(), Some(who.clone()));
     assert_eq!(api.submission(&result.uuid).get().await?.sender_id, Some(sender.id));
-    // The stored text is the key's canonical spelling (lowercase UUID, uppercase ULID).
+    // The stored text is the key's canonical spelling (lower case, UUID and ULID alike).
     let stored: Vec<String> = db::table("submissions")
         .select(["sender_id"])
         .distinct()
@@ -76,10 +76,11 @@ async fn keys_this_build_does_not_store_are_refused(_app: Application) -> larave
     let form = common::contact().await?;
     let sender = submitter().await?;
     let id = sender.id.to_string();
+    // Another case of a UUID; a ULID reads in either case, so only a mixed one is refused.
     let recased = if host_key_type() == "uuid" {
         id.to_uppercase()
     } else {
-        id.to_lowercase()
+        format!("{}{}", id[..13].to_uppercase(), id[13..].to_lowercase())
     };
     let expected = if host_key_type() == "uuid" { "UUID" } else { "ULID" };
     let api = forms().await?;
@@ -129,4 +130,38 @@ async fn a_key_type_other_than_the_build_stores_stops_the_boot() {
         .err()
         .map_or_default(|error| error.to_string());
     assert_eq!(upper, "");
+}
+
+/// Q28: a ULID sender key is stored lower case, as PHP's `HasUlids` writes it, so rows PHP wrote
+/// match; the key reads in either case (never mixed) and names the same sender.
+#[cfg(feature = "ulid-keys")]
+#[laravel::test(app = common::create)]
+async fn ulid_sender_keys_are_stored_and_matched_lower_case(_app: Application) -> laravel::Result<()> {
+    let form = common::contact().await?;
+    let id = submitter().await?.id.to_string();
+    let upper = ModelRef::new("submitter", id.to_uppercase());
+    let lower = ModelRef::new("submitter", id.to_lowercase());
+    let api = forms().await?;
+    let result = api.submit(&form, Submit::new(ann()).by(upper.clone())).await?;
+    let stored: Vec<String> = db::table("submissions")
+        .select(["sender_id"])
+        .distinct()
+        .pluck("sender_id")
+        .await?;
+    assert_eq!(stored, vec![id.to_lowercase()]);
+    assert_eq!(api.find_submission(&result.uuid).await?.sender(), Some(lower.clone()));
+    let rows = Submission::query().count().await?;
+    assert!(rows > 0);
+    for spelling in [&upper, &lower] {
+        assert_eq!(
+            Submission::query()
+                .filter(Submission::sent_by(spelling))
+                .count()
+                .await?,
+            rows,
+            "{}",
+            spelling.id
+        );
+    }
+    Ok(())
 }

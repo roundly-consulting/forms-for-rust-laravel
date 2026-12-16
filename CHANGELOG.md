@@ -31,6 +31,10 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 - Builds on Laravel Rust 0.3 (`laravel-rust = "0.3"`); migrations take 0.3's `Transaction`. approvals'
   `GivesApprovals` now requires the toolkit's `SoftDeletable`: a reviewer model adds
   `impl SoftDeletable for Reviewer {}`.
+- With `ulid-keys`, `HostKey` is the toolkit's `LowerUlid`: `sender_id` is bound and stored lower case, as
+  PHP's `HasUlids` writes it, so rows the PHP twin wrote match on PostgreSQL and SQLite. A sender key reads in
+  either case (upper was the only one accepted; lower case was refused) and names the same sender; mixed case
+  is still refused (breaking for code that relied on the upper-case spelling being stored).
 - Dates are read by attributes-for-rust-laravel's Carbon-compatible reader (exponent numbers
   included); the local copy is gone.
 
