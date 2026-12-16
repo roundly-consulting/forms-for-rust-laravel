@@ -6,7 +6,10 @@ const DIR: &str = env!("CARGO_MANIFEST_DIR");
 fn runtime_dependencies_follow_the_policy() {
     // Named exceptions (plan D9/D10): `image` (the `image`/`dimensions` rules read uploads, as
     // media-library does) with its `simd-adler32`, and `rsa` through attributes' crypto.
-    testing_for_rust_laravel::deps::assert_runtime_deps_allowed(DIR, &["async-trait", "image", "simd-adler32", "rsa"]);
+    testing_for_rust_laravel::deps::assert_runtime_deps_allowed(
+        DIR,
+        &["async-trait", "image", "simd-adler32", "rsa", "p384", "p521"],
+    );
 }
 
 #[test]
