@@ -1,6 +1,6 @@
 [package]
 name = "forms-for-rust-laravel"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.99"
 description = "Dynamic forms for Laravel Rust: groups, fields, conditional visibility, stored validation rules, drafts, file uploads and approval reviews."
@@ -47,12 +47,12 @@ ulid-keys = []
 features = ["sqlite"]
 
 [dependencies]
-laravel-rust = { version = "0.3", default-features = false, features = ["database"] }
-package-toolkit-for-rust-laravel = { version = "0.1", features = ["database"] }
-enums-for-rust-laravel = { version = "0.1" }
-approvals-for-rust-laravel = { version = "0.1" }
-attributes-for-rust-laravel = { version = "0.1" }
-media-library-for-rust-laravel = { version = "0.1" }
+laravel-rust = { version = "0.4", default-features = false, features = ["database"] }
+package-toolkit-for-rust-laravel = { version = "0.2", features = ["database"] }
+enums-for-rust-laravel = { version = "0.2" }
+approvals-for-rust-laravel = { version = "0.2" }
+attributes-for-rust-laravel = { version = "0.2" }
+media-library-for-rust-laravel = { version = "0.2" }
 infer = { version = "0.19", default-features = false, features = ["std"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 indexmap = "2"
@@ -63,8 +63,8 @@ thiserror = "2"
 
 [dev-dependencies]
 base64 = "0.22"
-laravel-rust = { version = "0.3", default-features = false, features = ["database-sqlite"] }
-testing-for-rust-laravel = { version = "0.1", features = ["schema"] }
+laravel-rust = { version = "0.4", default-features = false, features = ["database-sqlite"] }
+testing-for-rust-laravel = { version = "0.2", features = ["schema"] }
 serde_json = { version = "1", features = ["preserve_order"] }
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 

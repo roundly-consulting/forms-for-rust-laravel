@@ -4,6 +4,15 @@ All notable changes to `forms-for-rust-laravel` are documented in this file. The
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## Unreleased
+
+### Changed
+
+- Builds on Laravel Rust 0.4 (`laravel-rust = "0.4"`) and the 0.2 roundly crates.
+- **Breaking:** with `ulid-keys`, `HostKey` is `laravel::str::Ulid` (lower case, as PHP's `HasUlids` stores
+  it) instead of the toolkit's removed `LowerUlid`. Sender keys still read in one case only; a mixed-case
+  spelling names no sender.
+
 ## 0.1.0 - 2026-12-16
 
 ### Added

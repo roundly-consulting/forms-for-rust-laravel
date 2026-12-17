@@ -12,7 +12,7 @@
 //! - [`actions`]: the use cases themselves.
 //!
 //! A host model that sends submissions implements [`HasForms`]. Its key is [`HostKey`]: `i64`,
-//! or `Uuid` / the toolkit's lower-case `LowerUlid` with the `uuid-keys` / `ulid-keys` feature
+//! or `Uuid` / the lower-case `laravel::str::Ulid` with the `uuid-keys` / `ulid-keys` feature
 //! (`FORMS_KEY_TYPE`):
 //!
 //! ```no_run

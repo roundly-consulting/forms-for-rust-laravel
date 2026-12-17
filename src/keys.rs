@@ -2,8 +2,6 @@
 //! because a model's field types can't follow runtime config.
 
 use package_toolkit_for_rust_laravel::reference::RefKey;
-#[cfg(feature = "ulid-keys")]
-use package_toolkit_for_rust_laravel::ulid::LowerUlid;
 
 #[cfg(all(feature = "ulid-keys", feature = "uuid-keys"))]
 compile_error!("enable one of the `ulid-keys` and `uuid-keys` features, not both");
@@ -15,7 +13,7 @@ pub type HostKey = i64;
 /// A sender's key (the `ulid-keys` feature), bound and stored lower case as PHP's `HasUlids`
 /// writes it.
 #[cfg(feature = "ulid-keys")]
-pub type HostKey = LowerUlid;
+pub type HostKey = laravel::str::Ulid;
 /// A sender's key (the `uuid-keys` feature).
 #[cfg(feature = "uuid-keys")]
 pub type HostKey = laravel::str::Uuid;
@@ -47,8 +45,8 @@ pub(crate) const fn described() -> &'static str {
 
 /// `key` as this build's sender key, only in its canonical spelling: an integer as `5` or `"5"`
 /// (never `"05"`, `"+5"`, `" 5"` or `"-5"`), a UUID in lowercase hyphenated form, a ULID in its
-/// 26 characters in one case (upper as `laravel::str::Ulid` prints it, lower as PHP's `HasUlids`
-/// stores it; both read as the stored lower-case key, mixed case is refused). So one sender never
+/// 26 characters in one case (upper, or lower as PHP's `HasUlids` and `laravel::str::Ulid`
+/// store it; both read as the stored lower-case key, mixed case is refused). So one sender never
 /// answers to two stored keys.
 #[must_use]
 pub(crate) fn parse(key: &RefKey) -> Option<HostKey> {
@@ -69,7 +67,7 @@ pub(crate) fn parse(key: &RefKey) -> Option<HostKey> {
         let RefKey::String(text) = key else {
             return None;
         };
-        text.parse::<LowerUlid>().ok()
+        package_toolkit_for_rust_laravel::ulid::parse_one_case(text)
     }
 }
 

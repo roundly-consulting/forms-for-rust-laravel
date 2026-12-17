@@ -169,7 +169,7 @@ mod tests {
         #[cfg(feature = "uuid-keys")]
         let (id, other) = (laravel::str::uuid7(), laravel::str::uuid7());
         #[cfg(feature = "ulid-keys")]
-        let (id, other) = (HostKey::generate(), HostKey::generate());
+        let (id, other) = (laravel::str::ulid(), laravel::str::ulid());
         let ada = ModelRef::new("user", id);
         assert!(sent_by(Some("user"), Some(id), Some(&ada)));
         // Another case of a UUID, a mixed-case ULID, or an integer, is another sender; a ULID in
