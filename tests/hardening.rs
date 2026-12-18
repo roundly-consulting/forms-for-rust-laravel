@@ -186,14 +186,15 @@ async fn many_submissions_read_back_without_a_parameter_per_row(_app: Applicatio
             Submit::new(input(json!({"contact": {"about": {"name": "Ann"}}}))),
         )
         .await?;
-    // 3 rows × 22,000: past PostgreSQL's 65,535 and SQLite's 32,766 bound parameters.
+    // 3 rows × 22,500 (150²): past PostgreSQL's and MySQL's 65,535 and SQLite's 32,766 bound
+    // parameters. Two joined counts of 150 stay under MySQL's `cte_max_recursion_depth` (1,000).
     laravel::db::query!(
         "INSERT INTO submissions (uuid, sender_type, sender_id, form_id, group_id, field_id, value, status, \
          form_submission_id, created_at, updated_at) \
          SELECT s.uuid, s.sender_type, s.sender_id, s.form_id, s.group_id, s.field_id, s.value, s.status, \
          s.form_submission_id, s.created_at, s.updated_at \
          FROM submissions s CROSS JOIN (WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n \
-         WHERE i < 22000) SELECT i FROM n) copies"
+         WHERE i < 150) SELECT a.i FROM n a CROSS JOIN n b) copies"
     )
     .statement()
     .await?;
