@@ -53,7 +53,7 @@ enums-for-rust-laravel = { version = "0.2" }
 approvals-for-rust-laravel = { version = "0.2" }
 attributes-for-rust-laravel = { version = "0.2" }
 media-library-for-rust-laravel = { version = "0.2" }
-infer = { version = "0.19", default-features = false, features = ["std"] }
+infer = { version = "0.22", default-features = false, features = ["std"] }
 image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp", "gif"] }
 indexmap = "2"
 regex = "1"
